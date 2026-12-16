@@ -660,7 +660,7 @@ function paintFlatZoom(job){
  if(job.label!==label){$('#percent').textContent=label;job.label=label}
  drawGrid(cam,job.width,job.height)
  if(mode==='connect')previewWire()
- renderPorts()
+ refreshOutlines();renderPorts()
 }
 function wheelTick(job,now){
  if(job!==zoomBurst)return
@@ -840,4 +840,35 @@ function limitSurface(row,v){
  // When the visible patch is well inside the face no part of the shell
  // can be seen. Avoid rasterizing an enormous SVG backing for that case.
  return !p.edge&&sides.every(a=>a>48)
+}
+
+// A CSS perspective transform can put every thumbnail on its own composited
+// layer. For a distant face use the derivative at its centre only when the
+// maximum displacement anywhere on the face is below 1/4 device pixel.
+function thumbnailMatrix({n,el,face,p,w,h}){
+ if(flatCard(n)||p.edge||p.d>=face.focal*.9)return ''
+ const s=p.s,f=face.focal
+ const ay=Math.cos(face.tiltX),by=Math.sin(face.tiltX)
+ const ax=Math.cos(face.tiltY),bx=Math.sin(face.tiltY)
+ const dzX=-ay*bx*s/f,dzY=by*s/f
+ const depthSpan=(Math.abs(dzX)*w+Math.abs(dzY)*h)*.5
+ if(depthSpan>=1)return ''
+ const x=p.x-face.cx,y=p.y-face.cy
+ const a=ax*s+x*dzX,b=by*bx*s+y*dzX,c=x*dzY,d=ay*s+y*dzY
+ // True screen displacement is L(u,v)/(1-dz). Bound |L| by the
+ // two diagonals, then |L/(1-dz)-L| by radius*span/(1-span).
+ const radius=Math.max(Math.hypot(a*w+c*h,b*w+d*h),Math.hypot(a*w-c*h,b*w-d*h))*.5
+ const tolerance=el._thumbnail ? .25 : .18
+ if(radius*depthSpan*(devicePixelRatio||1)>tolerance*(1-depthSpan))return ''
+ return 'translate(-50%,-50%) matrix('+[a,b,c,d,x,y].join(',')+')'
+}
+function faceTransform(row,v,dense){
+ const {n,el,p,face}=row
+ if(!v.three||v.front||freeInk(n)){
+   el._thumbnail=false
+   return 'translate(-50%,-50%) translate('+(p.x-face.cx)+'px,'+(p.y-face.cy)+'px) scale('+p.s+')'
+ }
+ const thumb=dense&&thumbnailMatrix(row)
+ el._thumbnail=!!thumb
+ return thumb||'translate(-50%,-50%) perspective('+face.focal+'px) translate3d('+p.dx+'px,'+p.dy+'px,'+p.d+'px) rotateX('+face.tiltX+'rad) rotateY('+face.tiltY+'rad) scale('+v.s+')'
 }

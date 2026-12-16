@@ -40,7 +40,7 @@ function attachControls(){
    if(menuCard&&!menu.hidden&&e.pointerType==='touch')return
    const target=card?here(card.dataset.id):gesture?.node
    if(e.pointerType==='touch'||gesture?.type==='move')eatRelease=true
-   cancelHold();gesture=null;pointers.clear()
+   cancelBox(gesture);cancelHold();gesture=null;pointers.clear()
    if(wire)openLine(wire.dataset.wire)
    else if(target)cardMenu(target,e.clientX,e.clientY)
    else boardMenu(e.clientX,e.clientY)
@@ -685,7 +685,7 @@ function handleAction(act,d,el){
 // Anchor in screen space. Only the visible disc follows the projected corner scale.
 const portNodes=new Map()
 function renderPorts(){
- const enabled=selected.size===1&&mode==='select'&&!panel&&!customLayout&&!editor&&!heldSpace&&!!cameraNow
+ const enabled=!(gesture?.type==='box'&&gesture.moved)&&selected.size===1&&mode==='select'&&!panel&&!customLayout&&!editor&&!heldSpace&&!!cameraNow
  for(const [id,el] of portNodes){
    if(!enabled||!selected.has(id)||!positions.has(id)){el.remove();portNodes.delete(id)}
  }

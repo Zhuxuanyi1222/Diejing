@@ -3,6 +3,20 @@
 // Mobile WebView can cancel a captured pointer when a nested overflow area scrolls.
 // Use one stream per contact. Never rely on setPointerCapture for a finger.
 function attachContacts(surface,start,move,end){
+ // In a large selection only the card under the pointer or keyboard focus
+ // needs its live controls. The single overlay supplies the other outlines.
+ function localControls(e){
+   if(selected.size<bulkLimit||gesture||panel)return
+   const el=e.target.closest?.('.card')
+   if(!el||!selected.has(el.dataset.id))return
+   if(e.type==='pointerout'||e.type==='focusout'){
+     if(el.contains(e.relatedTarget))return
+     el.classList.remove('chosen');litCards.delete(el.dataset.id)
+   }else{
+     el.classList.add('chosen');litCards.add(el.dataset.id)
+   }
+ }
+ for(const name of ['pointerover','pointerout','focusin','focusout'])surface.addEventListener(name,localControls)
  const nativeTouch=typeof window.TouchEvent!=='undefined'&&('ontouchstart' in window||navigator.maxTouchPoints>0)
  const owned=new Map(),pending=new Map()
  // Some Android input drivers only dispatch PointerEvents even when TouchEvent exists.
@@ -59,4 +73,137 @@ function attachContacts(surface,start,move,end){
    pending.clear();owned.clear()
    for(const id of Array.from(pointers.keys()))end({type:'pointercancel',pointerId:id})
  })
+}
+
+// A marquee never changes the board or camera. Hit-test projected bounds once
+// per frame, keeping the live preview separate from the committed selection.
+let selectionLayer=null
+const bulkLimit=32
+function boxPoint(g,e){
+ if(g.screen!==cameraNow){
+   g.screen=cameraNow
+   const rect=stage.getBoundingClientRect()
+   g.left=rect.left;g.top=rect.top
+ }
+ return {x:e.clientX-g.left,y:e.clientY-g.top}
+}
+function boxBounds(g){
+ if(g.projection===cameraNow&&g.bounds)return g.bounds
+ g.projection=cameraNow
+ const bounds=g.bounds=[]
+ for(const [id,p] of positions){
+   const pts=p.corners
+   if(p.inkAway||p.d>=cameraNow.focal*.9||!pts.length)continue
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+   for(const q of pts){
+     if(q.x<left)left=q.x
+     if(q.x>right)right=q.x
+     if(q.y<top)top=q.y
+     if(q.y>bottom)bottom=q.y
+   }
+   bounds.push({id,left,top,right,bottom})
+ }
+ return bounds
+}
+function boxHits(g,p,preview){
+ const l=Math.min(g.start.x,p.x),r=Math.max(g.start.x,p.x)
+ const t=Math.min(g.start.y,p.y),d=Math.max(g.start.y,p.y)
+ const result=new Set(g.initial)
+ for(const a of boxBounds(g)){
+   if(a.left<=r&&a.right>=l&&a.top<=d&&a.bottom>=t)result.add(a.id)
+ }
+ if(preview){
+   const rect=$('#marquee')
+   rect.hidden=false
+   Object.assign(rect.style,{left:l+'px',top:t+'px',width:(r-l)+'px',height:(d-t)+'px'})
+ }
+ return result
+}
+// Draw all projected silhouettes on one screen-sized overlay. No card styles,
+// content, glass surfaces or extruded side faces need to be rasterized again.
+function drawOutlines(ids,append=false){
+ if(!ids||!ids.size&&!ids.length||!cameraNow){
+   if(selectionLayer)selectionLayer.hidden=true
+   return
+ }
+ if(!selectionLayer){
+   selectionLayer=document.createElement('canvas')
+   selectionLayer.id='selectionLayer'
+   selectionLayer.setAttribute('aria-hidden','true')
+   stage.insertBefore(selectionLayer,$('#marquee'))
+ }
+ const c=selectionLayer,w=cameraNow.cx*2,h=cameraNow.cy*2
+ if(!w||!h)return
+ const d=Math.min(devicePixelRatio||1,2,3072/Math.max(w,h))
+ const width=Math.round(w*d),height=Math.round(h*d)
+ if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+ c.hidden=false
+ const ctx=c.getContext('2d')
+ ctx.setTransform(d,0,0,d,0,0)
+ if(!append)ctx.clearRect(0,0,w,h)
+ ctx.lineWidth=prefs().contrast?2.5:1.5
+ ctx.lineJoin='round';ctx.strokeStyle=themeInk()
+ ctx.beginPath()
+ for(const id of ids){
+   const p=positions.get(id)
+   if(!p||p.inkAway||p.d>=cameraNow.focal*.9||!p.corners.length)continue
+   if(elements.get(id)?.style.visibility==='hidden'&&!p.edge)continue
+   const pts=p.corners
+   ctx.moveTo(pts[0].x,pts[0].y)
+   for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y)
+   ctx.closePath()
+ }
+ ctx.stroke()
+}
+function refreshOutlines(){
+ if(gesture?.type==='box'&&gesture.moved){
+   if(gesture.latest)queueBox(gesture,gesture.latest)
+   return
+ }
+ drawOutlines(selected.size>=bulkLimit?selected:null)
+}
+function queueBox(g,p){
+ g.latest=p
+ if(g.frame)return
+ g.frame=requestAnimationFrame(()=>{
+   g.frame=0
+   if(g!==gesture||g.type!=='box')return
+   if(!g.preview){
+     // Suppress the old handles only once. Keep the old selection for cancel.
+     for(const el of portNodes.values())el.hidden=true
+     for(const id of litCards)elements.get(id)?.classList.remove('chosen')
+   }
+   const previous=g.projection===cameraNow?g.preview:null
+   g.drawn=g.latest
+   g.preview=boxHits(g,g.drawn,true)
+   // A growing rectangle can append only the newly touched outlines.
+   // On contraction, reversal or a camera change redraw the selection layer.
+   if(previous?.size&&g.preview.size>=previous.size){
+     const added=[]
+     for(const id of g.preview)if(!previous.has(id))added.push(id)
+     if(added.length===g.preview.size-previous.size){
+       if(added.length)drawOutlines(added,true)
+       return
+     }
+   }
+   drawOutlines(g.preview)
+ })
+}
+function cancelBox(g,keepContact=false){
+ if(g?.type!=='box')return
+ cancelAnimationFrame(g.frame)
+ $('#marquee').hidden=true
+ gesture=null
+ if(!keepContact)pointers.delete(g.id)
+ if(g.preview)highlight()
+}
+function commitBox(g,p){
+ cancelAnimationFrame(g.frame)
+ // A pointerup may arrive between display frames, or without a final move.
+ const exact=g.preview&&g.projection===cameraNow&&p.x===g.drawn.x&&p.y===g.drawn.y
+ selected=exact?g.preview:boxHits(g,p,false)
+ lastField=null
+ if(panel)closePanel(false)
+ else highlight(exact&&selected.size>=bulkLimit)
+ toolsState()
 }

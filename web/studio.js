@@ -98,7 +98,7 @@ function paintPrefs(){
  <p class="tiny">超过阈值的文本在 3D 中折叠。选中卡片后，再点字数即可在 2D 查看全文。</p>${toggle('backs','显示卡片背面',backsOn(v))}${toggle('front','卡片始终正对视线',v.front)}<p class="tiny">${backsOn(v)?'转到背面可查看标题和进度，点击三维球的 Z 轴回到正面。':v.front?'卡片将始终朝向你。开启「显示卡片背面」后会取消正面锁定。':'环绕时保留卡片正面的可读角度。'}</p>${slider('gap','层间距',12,360,v.gap)}${slider('speed','环绕速度',4,36,p.speed)}${slider('thickness','卡片厚度',4,52,p.thickness)}
  <div class="settingsGrid">${command('byDepth','cube','按关联分层')}</div></section>
  <section data-page="files"><h3>文件与数据</h3><div class="settingsGrid">${command('image','image','导入图片')}${command('file','file','添加文件')}${command('import','import','导入备份')}${command('export','export','导出全部画布')}${command('storage','saved','存储状态')}${command('help','note','操作指南')}</div></section>
- </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}重置所有设置</button><span class="tiny">1.0.2</span>${action('close','check','完成','primary')}</div>`
+ </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}重置所有设置</button><span class="tiny">1.0.3</span>${action('close','check','完成','primary')}</div>`
  for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==settingPage
 }
 const shapeBrushes=[
