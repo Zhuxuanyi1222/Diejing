@@ -1,0 +1,27 @@
+/* Data cells with a separately managed progress source */
+.card .dataSheet .boundValue{display:inline-flex;justify-content:flex-end;padding:4px 6px;width:100%;min-width:57px;min-height:30px;font-size:14px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.card .dataSheet .linkMeter{width:29px;height:30px;color:var(--muted);border-radius:8px}
+.card .dataSheet .linkMeter.hasMeter{color:var(--accent);background:var(--soft)}
+.card .dataSheet .linkMeter:hover,.card .dataSheet .boundValue:hover{color:var(--ink);background:var(--hover)}
+.card .plot .progressPie text{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.card .plot svg.barsPlot{display:block;overflow:visible}
+.card .dataSheet .percentCell{padding:0 5px;font-variant-numeric:tabular-nums}
+.card:is(.pie,.bars) .dataSheet tbody td:nth-child(3){white-space:nowrap}
+#menu.chartChooser button small{flex:none;max-width:39%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#menu.chartChooser button .ellipsis:not(small){flex:1;text-align:left}
+#menu.chartChooser .menuTitle{position:sticky;top:0;z-index:1;background-color:var(--panel)}
+/* Keep a full thumbnail visible for tall or wide images. */
+#stage .card.module .boxToggle{height:auto;min-height:34px;min-width:0;width:auto}
+.card.module .stowed .boxThumb,.card.module .photoPreview .boxPic{border:1px solid var(--line);background-color:var(--surface);object-fit:contain;object-position:center;pointer-events:none}
+.card.module .stowed .boxThumb{flex:none;width:clamp(48px,41%,88px);height:60px;border-radius:7px}
+.card.module .photoPreview{padding:5px;line-height:0}
+.card.module .photoPreview .boxPic{margin:0;display:block;width:100%;height:auto;max-height:240px;border-radius:7px}
+.card.module .boxHead{flex-wrap:wrap;row-gap:1px}
+.card.module .boxHead button{min-height:31px}
+.card.module .boxHead button[data-a=peekAll]{color:var(--accent)}
+.card.module .boxItem .stowed .iconbtn{width:32px;height:34px;flex-shrink:0}
+.card.module .boxPreview .plot{max-width:100%;overflow:hidden}
+.card.module .boxPreview .barsPlot{min-width:0!important;max-height:145px}
+@media(pointer:coarse){
+ .card .dataSheet .linkMeter,.card .dataSheet .boundValue,.card.module .boxHead button{min-height:34px}
+}

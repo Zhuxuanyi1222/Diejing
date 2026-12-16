@@ -1,0 +1,118 @@
+/* Both bars sit on the same visual rail. All dimensions are independent of
+   content. The number of controls affects spacing, not the outer bounds. */
+#area{
+ --dockHeight:64px;
+ --dockSpan:612px;--dockPad:9px;--dockRadius:28px;--dockHitRadius:20px;
+ --dockShade:0 6px 20px #18263a10,0 1px 4px #18263a0a
+}
+html[data-theme=dark] #area{--dockShade:0 7px 22px #0003,0 1px 5px #0002}
+#area :is(#toolbar,#selection,#history){
+ display:flex;align-items:center;justify-content:space-evenly;gap:0;
+ width:var(--dockSpan);max-width:calc(100% - 12px);
+ height:var(--dockHeight);min-height:var(--dockHeight);box-sizing:border-box;
+ border:1px solid var(--line);border-radius:var(--dockRadius);padding:5px var(--dockPad);
+ top:auto;bottom:var(--bottom);background:var(--panel);box-shadow:var(--dockShade);
+ animation:none;transition:none;touch-action:none;-webkit-touch-callout:none
+}
+html[data-glass=true]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
+ background:linear-gradient(144deg,var(--glint) -70%,transparent 40%,var(--shade) 154%),var(--glaze);
+ border-color:var(--glint);
+ backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
+ box-shadow:var(--dockShade),0 0 0 1px var(--shade),inset 0 1px 1px var(--glint)
+}
+html[data-glass=true][data-material=clear]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
+ background-color:color-mix(in srgb,var(--panel) 35%,transparent);
+ background-image:radial-gradient(160px 78px at var(--hx,15%) var(--hy,0%),var(--glint),transparent),linear-gradient(158deg,var(--glint) -68%,transparent 47%,var(--shade) 133%);
+ backdrop-filter:blur(4px) saturate(160%);-webkit-backdrop-filter:blur(4px) saturate(160%)
+}
+html[data-motion=true] #area :is(#toolbar,#selection,#history):not([hidden]){animation:none}
+#area :is(#toolbar,#selection):not(.relocated){left:50%}
+body:not(.panel) #area #history:not(.zoneOff):not([hidden]){display:flex}
+body.panel #area :is(#toolbar,#selection,#history),
+body:not(.customizing) #area #modebar.brushBar:not([hidden]) ~ #history{display:none}
+#area :is(#toolbar,#selection) :is(.split,.picked){display:none}
+#area :is(#toolbar,#selection,#history) button{
+ position:relative;display:inline-flex;align-items:center;justify-content:center;flex-direction:column;
+ padding:0;gap:4px;height:100%;min-height:0;min-width:0;
+ background:transparent;color:var(--ink);border-radius:var(--dockHitRadius);
+ font-size:12px;line-height:1.15;font-weight:500;outline-offset:1px;
+ touch-action:none;user-select:none;-webkit-user-select:none;
+ transition:background-color .12s,color .12s,box-shadow .12s
+}
+#area #toolbar button{width:var(--toolWidth,52px);flex:0 0 var(--toolWidth,52px)}
+#area #selection button{flex:1 1 0;width:auto;max-width:80px}
+#area #selection button.danger{color:var(--danger,#bd383d)}
+html[data-theme=dark] #area #selection button.danger{color:#ff959a}
+html[data-contrast=true] #area #selection button.danger{color:var(--ink)}
+#area :is(#toolbar,#selection,#history) button svg{
+ width:21px;height:21px;flex:0 0 21px;display:block;pointer-events:none;
+ margin:0;color:inherit;stroke-width:1.8
+}
+#area :is(#toolbar,#selection) button span{font:inherit;pointer-events:none}
+#area :is(#toolbar,#selection) button span:before{content:none}
+html[data-labels=false] #area :is(#toolbar,#selection) button span{display:none}
+#area :is(#toolbar,#selection,#history) button:active{transform:none}
+#area :is(#toolbar,#selection,#history) button:disabled{opacity:.36}
+html[data-contrast=true] #area :is(#toolbar,#selection,#history) button:disabled{opacity:.58}
+@media(hover:hover) and (pointer:fine){
+ #area :is(#toolbar,#selection,#history) button:not(:disabled):hover{background:var(--hover)}
+}
+#area :is(#toolbar,#selection,#history) button:not(:disabled):active{background:var(--hover)}
+#area :is(#toolbar,#selection,#history,#modebar) button.dockArmed:not(:disabled){
+ color:var(--panel);background:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)
+}
+html:not([data-contrast=true]) #area :is(#selection,#modebar) button.danger.dockArmed:not(:disabled){
+ color:white;background:#b62732;box-shadow:inset 0 0 0 1px #b62732
+}
+#dockHint{
+ position:fixed;z-index:24;pointer-events:none;user-select:none;
+ max-width:calc(100vw - 16px);padding:7px 13px;border-radius:18px;
+ background:var(--ink);color:var(--panel);font:500 14px/1.35 var(--uiFont);
+ box-shadow:var(--shadow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#dockHint.warn{background:#b62732;color:white}
+html[data-contrast=true] #dockHint{background:var(--ink);color:var(--panel)}
+@media(max-width:700px){
+ #area{--dockPad:6px;--dockRadius:26px;--dockHitRadius:19px}
+ #area :is(#toolbar,#selection,#history) button{font-size:11px;gap:4px}
+ #area #history button{gap:0}
+ #area #selection button{max-width:56px}
+}
+@media(max-height:440px){
+ #area{--dockRadius:24px;--dockHitRadius:18px}
+ #area :is(#toolbar,#selection) button{gap:3px}
+}
+
+/* Mobile and keyboard-friendly tool ordering. */
+#drawer .toolHeading{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
+#drawer .settingsBody .toolHeading h3{margin:0}
+#drawer .toolHeading button{font-size:14px;color:var(--body);gap:5px}
+#drawer .toolOrder{padding:0;margin:10px 0;border:1px solid var(--line);border-radius:14px;list-style:none;user-select:none}
+.toolOrder li{
+ display:flex;align-items:center;gap:3px;position:relative;
+ min-width:0;height:46px;padding-right:5px;color:var(--ink);font-size:14px
+}
+.toolOrder li+li{border-top:1px solid var(--line)}
+.toolOrder .toolName{display:flex;flex:1 1 auto;gap:7px;align-items:center;min-width:0}
+.toolOrder .toolMuted .toolName,.toolOrder .toolMuted button[role=switch]{color:var(--muted)}
+.toolOrder .toolGrip{
+ display:inline-grid;place-items:center;cursor:grab;color:var(--tone);height:100%;width:34px;
+ touch-action:none;flex:none;-webkit-touch-callout:none
+}
+.toolOrder .toolGrip svg{stroke-width:3.5}
+.toolOrder small{font-size:12px;white-space:nowrap;color:var(--muted)}
+#drawer .toolOrder button,#drawer .toolOrder .toolFixed{width:36px;height:36px;display:grid;place-items:center;flex:none}
+#drawer .toolOrder button[aria-checked=true]{color:var(--accent);background:var(--hover)}
+#drawer .toolOrder button:disabled{opacity:.25}
+.toolOrder.reordering li:not(.dragging){transition:transform .14s ease-out}
+.toolOrder .dragging{border-radius:10px;background:var(--panel);box-shadow:var(--shadow);outline:2px solid var(--accent);z-index:2}
+.toolOrder .dragging .toolGrip{cursor:grabbing;color:var(--accent)}
+@media(max-width:350px){
+ #drawer .toolOrder button,#drawer .toolOrder .toolFixed{width:32px}
+ .toolOrder .toolGrip{width:29px}
+ .toolOrder .toolName{gap:3px}
+ .toolOrder .toolName svg{display:none}
+}
+.fixedProgress{display:flex;align-items:center;gap:10px;pointer-events:none}
+.fixedProgress .bar{flex:1}
+.fixedProgress output{font-size:14px;font-variant-numeric:tabular-nums}

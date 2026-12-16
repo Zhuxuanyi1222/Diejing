@@ -1,0 +1,27 @@
+
+#stage .card.plain{width:225px;border-radius:13px}
+#stage .card.plain .inside{display:flex;align-items:flex-start;gap:8px;padding:14px 19px 14px 12px}
+#stage .card.plain .bodyText{margin:0;flex:1;min-width:0;min-height:32px;padding:1px 0;white-space:pre-wrap}
+#stage .card.plain .dragTag{margin:0 -4px 0 -6px}
+#stage .card.image .pic{max-height:430px;margin:7px auto;width:calc(100% - 14px);object-fit:contain}
+#stage .card.image.sized .pic{height:calc(100% - 14px);max-height:none;min-height:30px}
+#stage .card.image.sized.imageNamed .pic{height:calc(100% - 65px)}
+#stage .card.image.imageNamed .inside{padding:5px 20px 10px 13px}
+#stage .card.image .imageDrag{position:absolute;left:13px;top:13px;height:30px;width:28px;margin:0;color:var(--ink);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);opacity:0;pointer-events:none}
+#stage .card.image:is(.chosen,:hover) .imageDrag{opacity:.96;pointer-events:auto}
+#stage .card.image.onBack .imageDrag{pointer-events:none}
+#stage .card.goal .fixedMeter{display:flex;align-items:center;gap:8px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;user-select:none}
+#stage .fixedMeter i{flex:1;overflow:hidden;background:var(--track);height:5px;border-radius:9px}
+#stage .fixedMeter b{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+#stage .fixedMeter small{font-size:12px}
+#stage .card.goal .miniActions{justify-content:flex-start;flex-wrap:wrap;gap:3px}
+#stage .card.goal .miniActions [data-a=details]{margin-left:auto}
+#stage .card.goal .inlineNumber{margin-left:0;gap:4px;align-items:center;min-width:0}
+#stage .card.goal .inlineNumber .write{min-width:0;font-size:14px}
+#stage .card.goal .task .badge{flex:0 0 auto;max-width:48%;white-space:normal;overflow-wrap:anywhere}
+#stage .card .task .write{flex:1}
+#stage .card.goal{width:308px}
+.card.onBack .backCenter strong{max-width:calc(100% - 16px)}
+.convertPlain{margin-top:12px}
+
+#stage .card :is(.backMeter,.fixedMeter) i{display:block}

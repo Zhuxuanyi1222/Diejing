@@ -1,0 +1,196 @@
+'use strict';
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)
+const names={plain:'文本',select:'选择',hand:'抓手',note:'笔记',list:'清单',image:'图片',link:'链接',pen:'批注',group:'分组',connect:'连线',goal:'目标',file:'文件',bars:'柱状图',pie:'饼状图',table:'表格',module:'收纳模块',progress:'进度条',insert:'插入'}
+const colors=['#ffffff','#ebe7ff','#ddecff','#d9f5ec','#fff2c7','#ffe3d4','#ffe1ee']
+const inks=['#38364a','#7354f6','#3083db','#12a889','#ee972e','#f06977']
+const clamp=(v,low,high)=>Math.max(low,Math.min(high,v))
+const val=(v,lo,hi,fallback=0)=>Number.isFinite(+v)?clamp(+v,lo,hi):fallback
+const bound=v=>val(v,-1e6,1e6)
+const num=v=>val(v,0,1e12)
+const fmt=n=>Number(n.toFixed(6)).toLocaleString('zh-CN',{maximumFractionDigits:6})
+const ratioStr=r=>r===1?'100%':r===0?'0%':r<.001?'<0.1%':r>.999?'>99.9%':(Math.round(r*1000)/10)+'%'
+function fresh(title='未命名画布'){return {id:uid(),title,items:[],edges:[],marks:[],view:{x:0,y:0,s:1,three:false,yaw:-.60,pitch:.42,gap:165,front:false,backs:true,grid:true}}}
+function make(type,x,y){return {...(type==='table'?{cells:[['',''],['',''],['','']]}:['bars','pie'].includes(type)?{cells:[['','']]}:{}),id:uid(),type,x,y,z:0,title:'',text:'',color:0,rows:[],url:'',w:620,h:410,parent:null}}
+function row(kind='check',label=''){return {kind,label,done:false,now:0,total:100,weight:1,unit:'',ref:''}}
+const lookup=(b,id)=>b.items.find(n=>n.id===id)
+const urlOf=s=>{try{if(!s.trim())return '';let u=new URL(/^[a-z][\w+.-]*:/i.test(s.trim())?s.trim():'https://'+s.trim());return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
+function titleOf(n){
+ if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||'未命名清单'
+ if(n.type==='plain')return n.text.trim().split('\n')[0].slice(0,55)||'文本卡片'
+ if(n.type==='image'&&!(typeof prefs==='function'&&typeof data!=='undefined'&&prefs()?.imageNames))return '图片'
+ return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.split('\n')[0].slice(0,45)||'文字批注':n.kind==='marker'?'荧光批注':'手绘批注'):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:'未命名'+names[n.type])}
+function depends(b,n,id,seen=new Set()){
+ if(!n||seen.has(n))return false
+ if(n.id===id)return true
+ seen.add(n)
+ return n.rows.some(r=>r.kind==='ref'&&depends(b,lookup(b,r.ref),id,seen))
+}
+function metrics(b,n,memo=new Map()){
+ if(!n)return {value:0,complete:false,count:0,parts:[],left:0}
+ if(memo.has(n))return memo.get(n)
+ const parts=n.rows.map(r=>{
+   const ref=r.kind==='ref'?lookup(b,r.ref):null
+   const linked=ref?metrics(b,ref,memo):null
+   const value=linked?linked.value:r.kind==='ref'?0:r.kind==='number'?(r.total>0?Math.min(1,r.now/r.total):0):r.done?1:0
+   return {r,ref,value,complete:linked?linked.complete:value===1,label:ref?titleOf(ref):r.label.trim()||(r.kind==='ref'?'待选择关联':n.type==='list'?'未命名清单项':'未命名条件')}
+ })
+ const count=parts.filter(t=>t.complete).length
+ const complete=count>0&&count===parts.length
+ const weight=parts.reduce((sum,p)=>sum+(p.r.weight||1),0)
+ const value=complete?1:weight?Math.min(1-Number.EPSILON,parts.reduce((sum,p)=>sum+(p.r.weight||1)*p.value,0)/weight):0
+ const out={value,complete,count,parts,left:parts.length-count}
+ memo.set(n,out)
+ return out
+}
+function gapLabel(p){
+ if(p.complete)return '已完成'
+ if(p.r.kind==='number')return p.r.total>0?'还差 '+fmt(Math.max(0,p.r.total-p.r.now))+p.r.unit:'请设置目标值'
+ if(p.r.kind==='ref')return '还差 '+ratioStr(1-p.value)
+ return '未完成'
+}
+function migrateNote(n){
+ if(!['plain','note','pen'].includes(n.type)&&n.text){
+   n.memo=n.memo?n.memo+'\n'+n.text:n.text
+   n.text=''
+ }
+ if(n.type==='plain')n.title=''
+}
+function cloneBoard(b){
+ const copy=typeof structuredClone==="function"?structuredClone(b):JSON.parse(JSON.stringify(b)),ids=new Map(copy.items.map(n=>[n.id,uid()]))
+ copy.id=uid()
+ copy.marks=(copy.marks||[]).map(m=>({...m,owner:ids.get(m.owner)||''}))
+ for(const n of copy.items){n.id=ids.get(n.id);
+   n.parent=ids.get(n.parent)||null;n.box=ids.get(n.box)||null
+   n.conditionOf=ids.get(n.conditionOf)||null
+   if(n.chartLinks)n.chartLinks=n.chartLinks.map(id=>ids.get(id)||'')
+   n.rows.forEach(r=>{if(r.ref)r.ref=ids.get(r.ref)||'';if(r.cardId)r.cardId=ids.get(r.cardId)||''})}
+ copy.edges.forEach(e=>{e.a=ids.get(e.a);e.b=ids.get(e.b)})
+ return copy
+}
+function imported(raw){
+ if(raw.app!=='diejing'||raw.version!==1||!Array.isArray(raw.boards)||!raw.boards.length)throw Error()
+ return raw.boards.map(src=>{
+   const b=fresh(String(src.title||'未命名画布'))
+   const v=src.view||{}
+   Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,.06,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
+   const ids=new Set()
+   b.items=src.items.map(t=>{
+     if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','progress'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
+     ids.add(t.id)
+     const n=make(t.type,bound(t.x),bound(t.y))
+     if(t.size&&t.type!=='pen'&&t.type!=='group')n.size={w:val(t.size.w,130,6000,274),h:val(t.size.h,56,6000,155)}
+     n.id=t.id;n.shift=val(t.shift,-50,50);n.z=Math.round(val(t.z,-5,5));n.color=Math.round(val(t.color,0,6))
+     n.h=val(t.h,1,1e5,410);n.w=val(t.w,1,1e5,620)
+     for(let k of ['title','text','url','filename','parent','memo'])n[k]=String(t[k]||'')
+     if(n.type==='image'||n.type==='file'){
+       if(typeof t.data!=='string'||!/^data:[\w.+/-]*;base64,[\w+/=]*$/i.test(t.data))throw Error()
+       if(n.type==='image'&&!/^data:image\/(png|jpeg|gif|webp|avif|bmp);/i.test(t.data))throw Error()
+       n.data=t.data
+     }
+     n.box=t.box||null;n.folded=!!t.folded;n.openInBox=!!t.openInBox
+     n.progress=val(t.progress,0,100)
+     n.conditionOf=typeof t.conditionOf==='string'?t.conditionOf:null
+     if(t.conditionNow!=null)n.conditionNow=num(t.conditionNow)
+     if(t.conditionWeight!=null)n.conditionWeight=val(t.conditionWeight,1,100,1)
+     if(t.conditionTotal!=null)n.conditionTotal=val(t.conditionTotal,0,1e12,100)
+     if(t.conditionUnit!=null)n.conditionUnit=String(t.conditionUnit).slice(0,12)
+     if(t.conditionDone!=null)n.conditionDone=!!t.conditionDone
+     migrateNote(n)
+     for(const k of ['titleColor','textColor'])if(/^#[0-9a-f]{6}$/i.test(t[k]))n[k]=t[k]
+     if(['sans','serif','rounded','mono','local'].includes(t.face))n.face=t.face
+     if(n.cells&&Array.isArray(t.cells)&&t.cells.length){
+       const cols=t.type==='table'?Math.max(1,t.cells[0].length):2
+       if(cols>100||t.cells.length>5000||cols*t.cells.length>50000)throw Error()
+       n.cells=t.cells.map(a=>Array.from({length:cols},(_,i)=>String(a[i]??'')))
+     }
+     if((n.type==='bars'||n.type==='pie')&&Array.isArray(t.chartLinks))n.chartLinks=n.cells.map((_,i)=>String(t.chartLinks[i]||''))
+     if(n.type==='pen'){
+       n.kind=['marker','text'].includes(t.kind)?t.kind:'pen'
+       n.autoText=!!t.autoText;n.pathW=val(t.pathW,.01,1e6,n.w);n.pathH=val(t.pathH,.01,1e6,n.h)
+       n.paths=t.paths.map(p=>[bound(p[0]),bound(p[1])])
+       n.ink=inks.includes(t.ink)?t.ink:inks[0];n.line=val(t.line,.01,1500,3)
+     }
+     if(n.type==='goal'||n.type==='list')n.rows=t.rows.map(r=>({...row(),line:cleanLine(r.line),kind:n.type==='goal'&&['ref','number'].includes(r.kind)?r.kind:'check',label:String(r.label||''),done:!!r.done,now:num(r.now),total:num(r.total),weight:val(r.weight,1,100,1),unit:String(r.unit||''),ref:String(r.ref||''),cardId:String(r.cardId||'')}))
+     return n
+   })
+   const packed=new Set()
+   for(const n of b.items){
+     if(n.chartLinks)n.chartLinks=n.chartLinks.map(id=>lookup(b,id)?.type==='progress'?id:'')
+     for(const r of n.rows)if(r.cardId){
+       const child=lookup(b,r.cardId)
+       if(n.type!=='goal'||!child||child.conditionOf!==n.id||packed.has(child.id)||!['plain','progress','list'].includes(child.type)){delete r.cardId;continue}
+       packed.add(child.id)
+     }
+   }
+   for(const n of b.items){
+     if(!packed.has(n.id))n.conditionOf=null
+     if(n.conditionOf)n.box=n.parent=null
+     if(n.type==='group'||n.type==='module'||lookup(b,n.box)?.type!=='module')n.box=null
+     if(n.box||n.type==='group'||lookup(b,n.parent)?.type!=='group')n.parent=null
+     for(const r of n.rows)if(r.kind==='ref'){
+       const dest=lookup(b,r.ref)
+       if(!dest){r.ref='';continue}
+       if(!['goal','list'].includes(dest.type)||depends(b,dest,n.id))throw Error()
+     }
+   }
+   b.edges=src.edges.filter(e=>ids.has(e.a)&&ids.has(e.b)&&e.a!==e.b).map(e=>({a:e.a,b:e.b,line:cleanLine(e.line)}))
+   b.marks=(Array.isArray(src.marks)?src.marks:[]).filter(m=>Array.isArray(m?.pts)&&m.pts.length&&(!m.owner||ids.has(m.owner))).map(m=>({
+     owner:m.owner||'',kind:['text','marker'].includes(m.kind)?m.kind:'pen',text:String(m.text||''),
+     color:/^#[0-9a-f]{6}$/i.test(m.color)?String(m.color):inks[0],size:val(m.size,.02,1500,3),
+     pts:m.pts.map(p=>[bound(p[0]),bound(p[1]),bound(p[2])])
+   }))
+   return cloneBoard(b)
+ })
+}
+
+function cleanLine(raw){
+ const l=raw||{},out={}
+
+ for(const [key,values] of Object.entries({direction:['forward','reverse','both','none'],pattern:['solid','dash','dot'],route:['curve','straight','elbow']})){
+   if(values.includes(l[key]))out[key]=l[key]
+ }
+ if(Number.isFinite(l.width))out.width=val(l.width,1,8,2.5)
+ return out
+}
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+function camera(v,width,height,reverse=false){
+ const a=v.three?v.yaw:0,b=v.three?v.pitch:0,A=Math.cos(a),B=Math.sin(a),C=Math.cos(b),D=Math.sin(b)
+ const scale=v.s,focal=Math.max(1450,1.65*Math.max(width,height))
+ const cx=width/2,cy=height/2,cz=v.three?v.cz||0:0,ox=v.x,oy=v.y
+ // Rotate rigidly with the board. The far face has the opposite normal.
+ const doubleSided=!!(v.three&&!v.front&&v.backs!==false)
+ const eyeZ=cz+focal*A*C/scale
+ let tiltX=v.front?0:Math.asin(.82*D),tiltY=v.front?0:Math.asin(.86*B)
+ if(doubleSided){
+   tiltX=b;tiltY=a+(reverse?Math.PI:0)
+   // Rolling both local axes preserves the surface when crossing the poles.
+   if(C<0){tiltX-=Math.PI;tiltY=Math.PI-tiltY}
+ }
+ const ax=Math.cos(tiltY),bx=Math.sin(tiltY),ay=Math.cos(tiltX),by=Math.sin(tiltX)
+ function project(x,y,z=0){
+   x-=ox;y-=oy;z-=cz
+   const rz=-B*x+A*z,dx=(A*x+B*z)*scale,dy=(C*y-D*rz)*scale,d=(D*y+C*rz)*scale
+   const factor=focal/Math.max(1,focal-d)
+   return {x:cx+dx*factor,y:cy+dy*factor,dx,dy,d,s:scale*factor}
+ }
+ function corners(p,w,h){
+   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
+     const x=i*w*scale/2,y=j*h*scale/2,rz=-bx*x,d=p.d+by*y+ay*rz
+     const k=focal/Math.max(1,focal-d)
+     return {x:cx+(p.dx+ax*x)*k,y:cy+(p.dy+ay*y-by*rz)*k}
+   })
+ }
+ // Invert on a plane parallel to the screen. This remains valid edge-on.
+ function atDepth(x,y,d=0){
+   const u=(x-cx)*(1-d/focal)/scale,w=(y-cy)*(1-d/focal)/scale,t=d/scale
+   return {x:ox+A*u+B*D*w-B*C*t,y:oy+C*w+D*t,z:cz+B*u-A*D*w+A*C*t}
+ }
+ function unproject(x,y,z=0){
+   const p=(B*(x-cx)-A*D*(y-cy))/scale,k=A*C-p*scale/focal
+   if(Math.abs(k)<.12)return atDepth(x,y)
+   const d=scale*(z-cz-p)/k
+   return atDepth(x,y,d<focal*.86&&d>-focal*3?d:0)
+ }
+ return {project,unproject,atDepth,corners,focal,cx,cy,cz,tiltX,tiltY,doubleSided,eyeZ,
+   opposite:()=>camera(v,width,height,!reverse)}
+}

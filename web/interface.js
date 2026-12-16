@@ -1,0 +1,197 @@
+
+'use strict'
+// A saved note has a quiet one-line preview. No controls on cards with no note.
+function memoBadge(n){
+ if(!n.memo?.trim())return ''
+ const line=n.memo.trim().replace(/\s+/g,' ').slice(0,170)
+ return `<button class="memoBadge" data-a="memo" data-id="${esc(n.id)}" aria-label="查看备注，${esc(line)}" title="${esc(n.memo.slice(0,512))}">${ic('memo',16)}<span class="ellipsis">${esc(line)}</span></button>`
+}
+function openStyleMenu(n){
+ if(!n)return
+ const t=n.type,group=here(n.parent),layer=group||n
+ const attrs=`data-id="${esc(n.id)}"`
+ const text=t!=='image'||prefs().imageNames
+ const title=text&&!['pen','plain'].includes(t)
+ const body=text&&!['image','group','file'].includes(t)
+ const font=text&&(t!=='pen'||n.kind==='text')
+ const color=(key,label)=>{
+   const value=safeColor(n[key])||safeColor(prefs()[key])||themeInk()
+   return `<label class="pigment"><span>${label}</span><input type="color" value="${value}" data-pigment="${key}" aria-label="${label}"></label>`
+ }
+ const z=layer.z
+ const layerBar=`<div class="styleDepth"><label for="layerSlide">${group?'分组层级':'3D 层级'}</label><input type="range" id="layerSlide" min="-5" max="5" step="1" value="${z}"><output for="layerSlide">${z}</output></div>`
+ menu.hidden=false;menuCard=n.id;clickedMenu='';menu.className='float context styleMenu'
+ menu.innerHTML=`<div class="menuTitle"><span>样式与层级</span>${btn('dismiss','close','关闭菜单')}</div>`+
+   `<div class="styleForm">${layerBar}${font?typeSelect(n,true):''}`+
+   (title||body?`<div class="cardPigments">${title?color('titleColor','标题颜色'):''}${body?color('textColor',t==='pen'&&n.kind!=='text'?'笔迹颜色':'正文颜色'):''}</div>`:'')+
+   `</div>`+ (text?item('clearStyle','reset','跟随全局样式',attrs):'')+
+   (n.size?item('autoSize','fit','恢复自适应尺寸',attrs):'')+
+   (group?item('freeGroup','unbox','移出分组',attrs):'')
+ const form=menu.querySelector('.styleForm')
+ form.addEventListener('click',e=>e.stopPropagation())
+ const apply=e=>{
+   e.stopPropagation()
+   if(here(n.id)!==n)return
+   const input=e.target,d=input.dataset
+   const tone=d.pigment
+   if(input.id!=='layerSlide'&&!tone&&!d.typeface)return
+   if(!input._modified){remember();input._modified=true}
+   if(input.id==='layerSlide'){
+     layer.shift=0;layer.z=clamp(Math.round(+input.value),-5,5)
+     form.querySelector('output').textContent=layer.z
+   }else if(tone)n[tone]=safeColor(input.value)
+   else n.face=input.value
+   if(e.type==='change')input._modified=false
+   styleCard(n,elements.get(n.id));layout();save()
+ }
+ form.addEventListener('input',apply)
+ form.addEventListener('change',apply)
+ const rect=elements.get(n.id).getBoundingClientRect()
+ positionMenu(rect.left+20,rect.top+20)
+}
+function resetPreferences(){
+ stopOrbit();stopFly();endTyping()
+ data.prefs={}
+ for(const board of data.boards){
+   const view=board.view
+   if(view.cz&&view.gap)view.cz*=165/view.gap
+   Object.assign(view,{grid:true,backs:true,front:false,gap:165})
+   board.hideMarks=false
+ }
+ brush='pen';settingPage='look'
+ applyPrefs()
+ render();placeFloat();save()
+ toast('所有设置已重置，画布内容已保留')
+}
+function appearanceAction(act,d){
+ if(act==='resetAll'){
+   confirmAction('重置所有设置？','将恢复外观、字体、任务栏、操作偏好和所有画布的显示设置。保留卡片、备注、关系线、自定义卡片样式和导入的字体。',resetPreferences,'重置')
+   return true
+ }
+ if(act==='finishText'){finishInline();return true}
+ if(!['autoSize','freeGroup','clearStyle'].includes(act))return false
+ const n=here(d.id)
+ if(!n)return true
+ remember()
+ if(act==='autoSize')delete n.size
+ else if(act==='freeGroup')n.parent=null
+ else{delete n.face;delete n.titleColor;delete n.textColor}
+ renderCards();save()
+ return true
+}
+function focusResult(id){
+ const n=here(id)
+ if(!n)return
+ const owner=here(n.conditionOf)||n,box=here(owner.box)
+ if(!box&&['goal','list'].includes(n.type)){openPanel('edit',n.id);return}
+ const dest=box||owner
+ if(box){box.folded=false;owner.openInBox=true}
+ if(dest.type==='pen')b.hideMarks=false
+ changeMode('select');renderCards();pickCard(dest);focusOn(dest,1)
+}
+function initInputTools(){
+ const button=$('#finishText')
+ button.innerHTML=ic('check',17)+'完成'
+ button.addEventListener('pointerdown',e=>{
+   e.preventDefault();e.stopPropagation()
+ })
+ // Android WebView may resize the stage or only shrink the visual viewport.
+ const adjust=()=>{
+   if(!editor)return
+   const view=window.visualViewport,limit=view?view.offsetTop+view.height:innerHeight
+   button.style.bottom=Math.max(0,innerHeight-limit)+10+'px'
+   const el=editor.el,s=Math.max(.06,b.view.s)
+   let r=el.getBoundingClientRect()
+   const selection=window.getSelection()
+   if(selection?.isCollapsed&&selection.rangeCount&&el.contains(selection.anchorNode)){
+     const caret=selection.getRangeAt(0).getBoundingClientRect()
+     if(caret.height>0)r=caret
+   }
+   const top=document.querySelector('header').getBoundingClientRect().bottom+6
+   const high=Math.max(top+42,limit-60)
+   if(r.top<top||r.bottom>high){
+     const dy=(r.height>high-top?r.top-top:r.bottom>high?r.bottom-high:r.top-top)
+     if(Math.abs(dy)<2)return
+     const v=b.view,c=cameraForView()
+     const d=positions.get(editor.n.id)?.d||0
+     if(!v.three)v.y+=dy/s
+     else translateView(v,v,c.atDepth(c.cx,c.cy+dy,d),c.atDepth(c.cx,c.cy,d))
+     layout()
+   }
+ }
+ let raf=0
+ const afterLayout=()=>{if(editor&&!raf)raf=requestAnimationFrame(()=>{raf=0;adjust()})}
+ document.addEventListener('input',afterLayout)
+ window.addEventListener('resize',afterLayout)
+ window.visualViewport?.addEventListener('resize',afterLayout)
+ document.addEventListener('focusin',e=>{if(e.target.isContentEditable)afterLayout()})
+}
+
+// Floating panels retain their layout while closing. A second open cancels
+// the previous transition before its completion callback can hide the new UI.
+let panelMotion=null
+function panelBounds(){
+ if(drawer.hidden||drawer.inert)return null
+ return {kind:drawer.dataset.kind,page:drawer.dataset.page,
+   width:drawer.offsetWidth,height:drawer.offsetHeight,left:drawer.offsetLeft,top:drawer.offsetTop}
+}
+function panelMotionEnabled(){
+ return prefs()?.motion&&typeof drawer.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+function stopPanelMotion(){
+ if(panelMotion){
+   panelMotion.onfinish=null
+   panelMotion.cancel()
+   panelMotion=null
+ }
+ drawer.inert=false
+ drawer.style.removeProperty('pointer-events')
+}
+function animatePanelWindow(before){
+ drawer.dataset.kind=panel
+ drawer.dataset.page=panel==='preferences'?settingPage:''
+ const corner=headerPanel()
+ drawer.style.transformOrigin=corner?'right top':'center'
+ if(!panelMotionEnabled())return
+ const ease='cubic-bezier(.19,.88,.25,1)'
+ if(!before){
+   panelMotion=drawer.animate([
+     {opacity:0,transform:corner?'translate(8px,-14px) scale(.91)':'translateY(12px) scale(.95)'},
+     {opacity:1,transform:'none'}
+   ],{duration:310,easing:ease})
+   return
+ }
+ const after=panelBounds()
+ const from={},to={}
+ for(const k of ['width','height','top','left']){
+   if(before[k]===after[k])continue
+   from[k]=before[k]+'px';to[k]=after[k]+'px'
+ }
+ if(Object.keys(from).length)panelMotion=drawer.animate([from,to],{duration:270,easing:ease})
+ if(before.kind!==panel||before.page!==after.page){
+   const pages=['look','type','layout','canvas','files']
+   const dx=pages.indexOf(before.page)>pages.indexOf(after.page)?-12:12
+   drawer.querySelector('#panelBody')?.animate([
+     {opacity:.2,transform:`translateX(${dx}px)`},{opacity:1,transform:'none'}
+   ],{duration:235,easing:ease})
+ }
+}
+function hidePanelWindow(){
+ if(drawer.inert)return
+ stopPanelMotion()
+ const finish=()=>{
+   if(panel)return
+   drawer.hidden=true;drawer.innerHTML=''
+   stopPanelMotion();resetFloat();endSheet()
+   document.body.classList.remove('panel')
+ }
+ if(drawer.hidden||!panelMotionEnabled()){finish();return}
+ drawer.inert=true
+ drawer.style.pointerEvents='none'
+ const corner=drawer.style.transformOrigin==='right top'&&!drawer.dataset.moved
+ panelMotion=drawer.animate([
+   {opacity:1,transform:'none'},
+   {opacity:0,transform:corner?'translate(6px,-10px) scale(.94)':'translateY(9px) scale(.96)'}
+ ],{duration:165,easing:'cubic-bezier(.37,0,.75,.37)',fill:'forwards'})
+ panelMotion.onfinish=finish
+}

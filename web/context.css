@@ -1,0 +1,103 @@
+/* A pointer-anchored popup replaces the full-width phone sheet. */
+body #menu.context{
+ position:fixed;inset:var(--menuY,9px) auto auto var(--menuX,9px)!important;
+ width:226px;max-width:calc(100vw - 18px);max-height:calc(100vh - 18px);max-height:min(72dvh,calc(100dvh - 18px));
+ padding:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ scrollbar-color:var(--border) transparent;border-radius:18px;
+ box-shadow:0 15px 42px var(--shade),0 3px 9px var(--shade),inset 0 1px 0 var(--glint);
+ scroll-padding-top:45px;isolation:isolate
+}
+body #menu.context.cardPopup{width:215px}
+body #menu.context .menuTitle{
+ position:sticky;top:-6px;z-index:1;display:flex;gap:7px;align-items:center;
+ padding:3px 3px 4px 8px;margin:0 0 3px;font-size:14px;font-weight:600;
+ background:var(--panel);border-radius:12px 12px 0 0;overflow:hidden
+}
+body #menu.context button{
+ justify-content:flex-start;padding:5px 9px;min-height:33px;line-height:1.32;
+ font-size:14px;font-weight:500;gap:9px;border-radius:11px;min-width:0;
+ white-space:normal;overflow-wrap:anywhere;text-align:left
+}
+body #menu.context button:focus-visible{outline-offset:-2px}
+body #menu.context button:active{background:var(--soft)}
+body #menu.context button:not(.danger):not(.accentAction):not([data-wire])>svg:first-child{color:var(--muted)}
+body #menu.context .cardActions button[data-a=styleMenu]::after{content:'';width:6px;height:6px;margin-inline:auto 3px;border-top:1.5px solid var(--muted);border-right:1.5px solid var(--muted);transform:rotate(45deg)}
+body #menu.context .menuTitle .ellipsis{font-weight:600;letter-spacing:.01em}
+body #menu.context .menuTitle button[data-a=dismiss]{background:var(--soft);border-radius:50%;color:var(--muted)}
+body #menu.context .menuTitle button[data-a=dismiss] svg{width:14px;height:14px}
+body #menu.context .cardFooter button.danger{font-weight:550}
+body #menu.context button svg{width:16px;height:16px}
+body #menu.context .menuTitle button.iconbtn{
+ min-height:28px;height:28px;width:28px;padding:0;flex:none;margin:0 0 0 auto;
+ justify-content:center
+}
+body #menu.context .menuTitle button[data-a=contextBack]{margin:0 0 0 -6px}
+body #menu.context .divider{margin:4px 6px}
+body #menu.context .cardActions{display:grid;grid-template-columns:minmax(0,1fr)}
+body #menu.context .cardFooter{
+ display:flex;align-items:center;gap:1px;padding-top:4px;
+ border-top:1px solid var(--line);margin-top:4px
+}
+body #menu.context .cardFooter button{
+ justify-content:center;padding:4px 1px;gap:4px;min-height:32px;white-space:nowrap
+}
+body #menu.context .cardFooter button svg{width:15px;height:15px}
+html[data-motion=true] body #menu.context:not([hidden]){animation:menuReveal .18s cubic-bezier(.19,.9,.2,1)}
+@keyframes menuReveal{from{opacity:0;scale:.965;translate:0 3px}to{opacity:1;scale:1;translate:0 0}}
+/* Preview a saved memo without opening the keyboard. */
+body #menu.context button.memoPreview{
+ display:flex;flex-direction:column;align-items:stretch;gap:4px;
+ margin:5px 0;padding:8px 10px;min-height:0;border-radius:12px;
+ color:var(--ink);background:var(--soft);text-align:left
+}
+body #menu.context button.memoPreview:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--border)}
+body #menu.context .memoHeading{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}
+body #menu.context .memoHeading svg:last-child{margin-left:auto;width:13px;height:13px;color:var(--muted)}
+body #menu.context .memoPeek{
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+ white-space:normal;overflow-wrap:anywhere;overflow:hidden;line-height:1.5;
+ font-size:14px;font-weight:400;color:var(--muted);max-height:3em
+}
+#modal .memoBody{margin-top:10px;min-width:0}
+#modal .memoOwner{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);min-width:0}
+#modal .memoRead,#modal .memoEditor{
+ display:block;margin:10px 0 0;padding:12px 14px;border-radius:14px;line-height:1.65;
+ white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;font-weight:400;
+ overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;
+ user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;
+ color:var(--ink);background:var(--soft)
+}
+#modal .memoRead{max-height:48vh;max-height:min(52dvh,480px);min-height:52px}
+#modal .memoRead:focus{outline:none}
+#modal .memoRead:focus-visible{box-shadow:inset 0 0 0 1px var(--border)}
+#modal .memoEditor{
+ height:min(33vh,215px);height:min(33dvh,215px);max-height:45dvh;
+ min-height:82px;resize:vertical;caret-color:var(--ink)
+}
+#modal .memoEditor::placeholder{color:var(--muted)}
+#modal .memoTools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:3px;font-size:14px;color:var(--muted)}
+#modal .memoTools button{padding:5px 10px;min-height:36px;border-radius:12px;min-width:56px}
+#modal .memoTools button:disabled{visibility:hidden}
+#modal:has(.memoBody) .actions{margin-top:12px}
+html[data-contrast=true] #menu.context .memoPreview,html[data-contrast=true] #modal .memoRead{border:1px solid var(--ink)}
+@media(max-height:420px){
+ #modal .memoOwner{display:none}
+ #modal .memoEditor{min-height:60px;height:26vh;height:26dvh}
+ #modal .memoRead{max-height:36vh;max-height:36dvh}
+ #modal:has(.memoBody) .actions{margin-top:3px}
+}
+@media (pointer:coarse),(max-width:700px),(max-height:475px){
+ body #menu.context{width:min(252px,calc(100vw - 18px));padding:6px}
+ body #menu.context.cardPopup{width:min(280px,calc(100vw - 18px))}
+ body #menu.context.cardPopup .cardActions{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:3px}
+ body #menu.context .menuTitle{top:-6px}
+ body #menu.context .menuTitle button.iconbtn{width:33px;height:33px}
+ body #menu.context button,body #menu.context .cardFooter button{min-height:40px;gap:7px}
+ body #menu.context.cardPopup .cardActions button{padding:5px 7px;gap:6px}
+ body #menu.context.cardPopup .cardActions button:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media(max-height:475px){
+ body #menu.context{max-height:calc(100vh - 18px);max-height:calc(100dvh - 18px)}
+ body #menu.context button,body #menu.context .cardFooter button{min-height:34px}
+}
+@media(max-width:260px){body #menu.context.cardPopup .cardActions{grid-template-columns:minmax(0,1fr)}}

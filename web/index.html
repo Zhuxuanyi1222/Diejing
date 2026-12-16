@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>叠境 · 目标画布</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon192.png">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="new.css">
+<link rel="stylesheet" href="features.css">
+<link rel="stylesheet" href="charts.css">
+<link rel="stylesheet" href="conditions.css">
+<link rel="stylesheet" href="toolbar.css">
+<link rel="stylesheet" href="context.css">
+<link rel="stylesheet" href="interface.css">
+</head>
+<body>
+<header>
+  <div class="documentPill"><div class="brand"><img src="mark.svg" alt=""><strong>叠境</strong></div><i class="split"></i>
+  <button class="doc" data-a="boards" aria-label="管理画布"><span id="boardname">未命名画布</span><i data-i="down"></i></button>
+  <button id="saved" data-a="storage" aria-label="存储状态" title="自动保存在本机"></button>
+  </div>
+  <div class="end">
+    <button class="iconbtn" data-i="search" data-a="search" title="搜索画布 (Ctrl + K)"></button>
+    <button class="overview" data-a="overview" aria-label="目标总览" title="目标总览"><i data-i="target"></i><span>目标总览</span></button>
+    <button class="iconbtn" data-i="settings" data-a="preferences" title="设置"></button>
+  </div>
+</header>
+<main>
+  <section id="area" aria-label="画布工作区">
+    <div id="stage" tabindex="0" aria-label="自由画布">
+      <canvas id="grid"></canvas>
+      <svg id="wires" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="cards"></div>
+      <svg id="stroke" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="marquee" hidden></div>
+    </div>
+    <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动旋转，点击坐标轴切换视角" hidden></canvas>
+    <button class="float" id="flip" data-a="flip" aria-label="切换到 3D"></button>
+    <section id="welcome" hidden>
+      <div class="art"><img src="layers.svg" alt="" draggable="false"></div>
+      <h1>从一张空白画布开始</h1>
+      <p id="intro">双击空白处添加文本，或从下方工具栏拖入内容</p>
+      <div class="actions">
+        <button data-a="plain"><i data-i="plain"></i>添加文本</button>
+        <button data-a="goal"><i data-i="goal"></i>新建目标</button>
+      </div>
+    </section>
+    <div id="spatial" class="float" hidden></div>
+    <button data-a="stop" id="finishMode" hidden class="primary">完成</button>
+    <div id="modebar" class="float" hidden></div>
+    <div id="history" class="float strip">
+      <button data-i="undo" data-a="undo" title="撤销 (Ctrl + Z)"></button>
+      <button data-i="redo" data-a="redo" title="重做 (Ctrl + Shift + Z)"></button>
+    </div>
+    <nav id="toolbar" class="float" aria-label="画布工具"></nav>
+    <div id="viewtools">
+      <div class="float strip" id="zoomtools">
+        <button data-i="minus" data-a="out" title="缩小"></button>
+        <button id="percent" data-a="resetzoom" title="还原缩放">100%</button>
+        <button data-i="plus" data-a="in" title="放大"></button>
+        <i class="split"></i>
+        <button data-i="fit" data-a="fit" title="适应画布 (F)"></button>
+      </div>
+    </div>
+  </section>
+  <aside id="drawer" hidden></aside>
+</main>
+<button type="button" id="finishText" data-a="finishText" hidden></button>
+<div id="menu" class="float" hidden></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="modal"></dialog>
+<input hidden type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2,font/*">
+<input hidden type="file" id="upload" multiple accept="image/*">
+<input hidden type="file" id="restore" accept=".json,application/json">
+<script src="icons.js"></script>
+<script src="model.js"></script>
+<script src="interaction.js"></script>
+<script src="workspace.js"></script>
+<script src="studio.js"></script>
+<script src="cards.js"></script>
+<script src="gestures.js"></script>
+<script src="controls.js"></script>
+<script src="space.js"></script>
+<script src="features.js"></script>
+<script src="conditions.js"></script>
+<script src="wires3d.js"></script>
+<script src="interface.js"></script>
+<script src="dockguard.js"></script>
+<script src="app.js"></script>
+</body></html>
