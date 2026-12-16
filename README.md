@@ -2,11 +2,20 @@
 
 一款本地保存的 2D / 3D 目标画布。可以把文字、图片、清单、进度和图表放在同一张画布上，用必要条件追踪目标的完成情况。
 
-本仓库包含 1.8.1 的画布前端和 Windows x64 桌面程序。界面使用简体中文，首次启动时画布为空。
+本仓库包含 1.0.1 的画布前端和 Windows x64 桌面程序。界面使用简体中文，首次启动时画布为空。
+
+## 下载
+
+[叠境 1.0.1 发布页](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.0.1) 提供两个平台的程序。画布数据保存在设备上，换设备前请先导出备份。
+
+- [Android 安装包](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.1/Diejing-1.0.1.apk) 适用于 Android 8.0 及以上版本。使用旧版的用户可直接安装更新。
+- [Windows x64 程序](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.1/Diejing-1.0.1-windows-x64.exe) 适用于 Windows 10 和 Windows 11。
+
+本仓库的构建脚本用于 Windows 版。Android 版以签名 APK 形式提供，源码包中不含 Android 原生外壳。
 
 ## Windows 运行
 
-运行 `Diejing-1.8.1-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
+运行 `Diejing-1.0.1-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
 
 首次启动会把程序资源解包到当前用户的 `%LOCALAPPDATA%\Diejing\App-*` 目录。WebView2 的用户数据保存在同级的 `Profile` 目录。移动 EXE 不会转移画布数据。通过窗口系统菜单可查看开源许可。
 
