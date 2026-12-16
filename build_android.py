@@ -1,4 +1,4 @@
-"""Repackage the hash-pinned Diejing 1.0.1 Android shell for 1.0.2.
+"""Repackage the hash-pinned Diejing 1.0.1 Android shell for 1.0.3.
 Run python build_android.py path/to/Diejing-1.0.1.apk and sign the output
 with Android SDK apksigner. No signing material is included in the tree.
 """
@@ -8,8 +8,8 @@ import hashlib, struct, sys, zipfile
 ROOT = Path(__file__).resolve().parent
 ORIGINAL = '246fcaf7d3051252fa75a7477208843bd199ec092e499ba7f37c0f355957c2c5'
 PACKAGE = 'studio.diejing.tryout'
-VERSION = '1.0.2'
-VERSION_CODE = 17
+VERSION = '1.0.3'
+VERSION_CODE = 18
 
 def replace_package(data):
     old = 'studio.diejing.boards'.encode('utf-16le')
@@ -31,7 +31,7 @@ def release_manifest(data):
 def pack(base):
     if hashlib.sha256(base.read_bytes()).hexdigest()!=ORIGINAL:
         raise ValueError('需要原版 Diejing 1.0.1 APK')
-    out=ROOT/'out'/'Diejing-1.0.2-unsigned.apk'
+    out=ROOT/'out'/'Diejing-1.0.3-unsigned.apk'
     out.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(base) as signed,zipfile.ZipFile(out,'w') as z:
         for item in signed.infolist():

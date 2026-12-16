@@ -4,16 +4,22 @@
 
 ## 下载安装
 
-[叠境 1.0.2 发布页](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.0.2)
+[叠境 1.0.3 发布页](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.0.3)
 
-- [Android 8.0 及以上](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.2/Diejing-1.0.2.apk)
-- [Windows 10 / 11 x64](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.2/Diejing-1.0.2-windows-x64.exe)
+- [Android 8.0 及以上](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.3/Diejing-1.0.3.apk)
+- [Windows 10 / 11 x64](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.3/Diejing-1.0.3-windows-x64.exe)
 
 **升级前请先导出画布。** 画布保存在设备本地。
 
-- Android 1.0.1 正式版与 1.0.2 使用不同的包名和签名，两个版本可以并存。先在原版打开“设置 → 数据 → 导出全部画布”，安装新版后在“设置 → 数据 → 导入备份”中选择刚导出的文件。确认画布、图片和备注完整后再决定是否卸载旧版。
-- Android 1.0.1 测试版与本版使用相同的 `studio.diejing.tryout` 包名和签名，可以直接覆盖升级。新版名称为“叠境”，版本号为 1.0.2，内部构建号为 17。安装后可在设置底部确认版本。
+- Android 1.0.1 正式版与 1.0.3 使用不同的包名和签名，两个版本可以并存。先在原版打开“设置 → 数据 → 导出全部画布”，安装新版后在“设置 → 数据 → 导入备份”中选择刚导出的文件。确认画布、图片和备注完整后再决定是否卸载旧版。
+- Android 1.0.2 和 1.0.1 测试版与本版使用相同的 `studio.diejing.tryout` 包名和签名，可以直接覆盖升级。新版名称为“叠境”，版本号为 1.0.3，内部构建号为 18。安装后可在设置底部确认版本。
 - Windows 沿用原数据目录。请先关闭旧程序，再启动新版 EXE。
+
+## 1.0.3 更新
+
+- 优化大量卡片的框选。拖动时按帧更新选框和选中轮廓，复用已投影的卡片边界。仅改变选区时无需重新绘制整个 3D 场景或写入画布。
+- 在卡片密集的 3D 远景中，投影误差上限小于等于四分之一个设备像素时，使用更轻量的平面变换。放大或转动后自动重新判断，保留原始卡片和精确的三维选取范围。
+- 按住 Shift 框选可追加到现有选区。拖动时按 Esc 可取消本次框选，保留之前的选择。触屏可长按空白处后拖动框选。
 
 ## 1.0.2 更新
 
@@ -26,7 +32,7 @@
 
 ## Windows 运行
 
-运行 `Diejing-1.0.2-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
+运行 `Diejing-1.0.3-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
 
 首次启动会把程序资源解包到当前用户的 `%LOCALAPPDATA%\Diejing\App-*` 目录。WebView2 的用户数据保存在同级的 `Profile` 目录。移动 EXE 不会转移画布数据。通过窗口系统菜单可查看开源许可。
 
@@ -55,7 +61,7 @@
 python build_android.py Diejing-1.0.1.apk
 ```
 
-输出文件为 `out/Diejing-1.0.2-unsigned.apk`。安装前请使用 Android SDK 的 `apksigner` 及自己的密钥签名。发布签名密钥未包含在仓库中。自行签名的安装包不能覆盖具有不同签名的安装包。
+输出文件为 `out/Diejing-1.0.3-unsigned.apk`。安装前请使用 Android SDK 的 `apksigner` 及自己的密钥签名。发布签名密钥未包含在仓库中。自行签名的安装包不能覆盖具有不同签名的安装包。
 
 ## 构建 Windows 程序
 
@@ -77,6 +83,7 @@ python build.py
 ```sh
 python -m pip install playwright pillow
 python -m playwright install chromium
+python tests/selection.py
 python tests/wheel.py
 python tests/preview.py
 python tests/framing.py
