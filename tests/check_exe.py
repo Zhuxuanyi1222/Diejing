@@ -22,6 +22,9 @@ def get(entry):
 
 manifest = get(tables[24][0])
 ET.fromstring(manifest)
+assert b'1.0.2.0' in manifest
+assert pe.VS_FIXEDFILEINFO[0].FileVersionMS == 1 << 16
+assert pe.VS_FIXEDFILEINFO[0].FileVersionLS == 2 << 16
 assert b'asInvoker' in manifest
 build.prepare()
 expected = [build.BUILD/'WebView2Loader.dll',build.BUILD/'Licenses.txt']
