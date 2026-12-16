@@ -1,30 +1,41 @@
 # 叠境 · Diejing
 
-一款本地保存的 2D / 3D 目标画布。可以把文字、图片、清单、进度和图表放在同一张画布上，用必要条件追踪目标的完成情况。
+叠境是一款离线目标画布。把目标拆成必要条件，按权重追踪完成进度。文字、待办、图片、表格、进度卡和批注可以自由排布、连线和收纳。你可以在平面上编辑，也可以切到 3D 环绕查看。首次打开时画布为空。
 
-本仓库包含 1.0.1 的画布前端和 Windows x64 桌面程序。界面使用简体中文，首次启动时画布为空。
+## 下载安装
 
-## 下载
+[叠境 1.0.2 发布页](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.0.2)
 
-[叠境 1.0.1 发布页](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.0.1) 提供两个平台的程序。画布数据保存在设备上，换设备前请先导出备份。
+- [Android 8.0 及以上](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.2/Diejing-1.0.2.apk)
+- [Windows 10 / 11 x64](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.2/Diejing-1.0.2-windows-x64.exe)
 
-- [Android 安装包](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.1/Diejing-1.0.1.apk) 适用于 Android 8.0 及以上版本。使用旧版的用户可直接安装更新。
-- [Windows x64 程序](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.1/Diejing-1.0.1-windows-x64.exe) 适用于 Windows 10 和 Windows 11。
+**升级前请先导出画布。** 画布保存在设备本地。
 
-本仓库的构建脚本用于 Windows 版。Android 版以签名 APK 形式提供，源码包中不含 Android 原生外壳。
+- Android 1.0.1 正式版与 1.0.2 使用不同的包名和签名，两个版本可以并存。先在原版打开“设置 → 数据 → 导出全部画布”，安装新版后在“设置 → 数据 → 导入备份”中选择刚导出的文件。确认画布、图片和备注完整后再决定是否卸载旧版。
+- Android 1.0.1 测试版与本版使用相同的 `studio.diejing.tryout` 包名和签名，可以直接覆盖升级。新版名称为“叠境”，版本号为 1.0.2，内部构建号为 17。安装后可在设置底部确认版本。
+- Windows 沿用原数据目录。请先关闭旧程序，再启动新版 EXE。
+
+## 1.0.2 更新
+
+- 关系线支持独立选色和六位十六进制色值。线条与箭头一起变色，选择“跟随主题”可恢复自动配色。颜色随画布备份保存。
+- 3D 视图使用二维关系线，端点跟随卡片在屏幕上的轮廓。单选一张卡片才显示右上角的拉线圆点。
+- 连续滚轮输入按帧合并。滚动时复用卡片尺寸和缩放下限，2D 视图整体移动画布图层，3D 视图复用关系线节点。
+- 大卡片在 3D 视图中按可见区域绘制。大幅静态图片优先显示当前视野内的部分，限制临时图像缓冲区尺寸。原始图片、文本、卡片尺寸和导出数据不受影响。
+- “3D 性能模式”和“3D 液态玻璃”移到“设置 → 外观”。3D 性能模式默认关闭。开启后会暂时关闭 3D 玻璃并简化转动时的网格和侧面。
+- 可在“设置 → 画布”中调整长文本阈值、分档缩放步长、卡片尺寸上限及背景网格吸附。批注支持形状、跟随卡片、解除和重新绑定。3D 中绑定的笔画跟随卡片正反面旋转。
 
 ## Windows 运行
 
-运行 `Diejing-1.0.1-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
+运行 `Diejing-1.0.2-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
 
 首次启动会把程序资源解包到当前用户的 `%LOCALAPPDATA%\Diejing\App-*` 目录。WebView2 的用户数据保存在同级的 `Profile` 目录。移动 EXE 不会转移画布数据。通过窗口系统菜单可查看开源许可。
 
 ## 画布操作
 
 - 双击空白处添加文本。单击卡片选中，再次点击文字即可编辑。按住中键平移，左键拖动空白处框选，滚轮缩放。
-- 右键或长按卡片，添加备注、配置关系线或调整样式与层级。在 3D 模式下，右键拖动空白处环绕观察。
+- 右键或长按卡片，添加备注或调整样式与层级。选中卡片，拖动右上角圆点连线。在 3D 模式下，右键拖动空白处环绕观察。
 - 将文本、清单和进度卡拖入目标。拖动条件手柄排序或取出为独立卡片。目标进度按权重自动计算，所有必要条件满足后才算达成。
-- 独立进度条可拖动，能关联饼状图或柱状图。图片和一般卡片可以放入收纳模块。
+- 独立进度条可拖动，旧画布中的图表关联保留。图片和一般卡片可以放入收纳模块。
 - 撤销和重做位于左下角，与右侧缩放键同高。设置面板从右上角打开，可拖动标题栏移动。在“设置 → 外观”中可关闭过渡动画。
 - 触屏任务栏默认点两次执行，在“设置 → 布局”内可关闭防误触。使用鼠标时单击执行。
 
@@ -34,7 +45,19 @@
 
 备份包含画布、卡片、备注、关系线和内嵌文件。全局偏好与导入的字体需要在新设备单独设置。请妥善保存备份，避免将个人内容提交到公开仓库。
 
-## 从源码构建
+## 构建 Android 安装包
+
+仓库包含共享界面、Android 专用界面和重新打包脚本。原生 Android 外壳来自 [1.0.1 的 APK](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.0.1/Diejing-1.0.1.apk)。当前仓库未包含原生外壳的 Java 工程。打包脚本会校验原始 APK 的 SHA-256，复用原生代码和资源，更新包名与版本，并替换应用界面。
+
+使用 Python 3.10 或更高版本运行以下命令。
+
+```sh
+python build_android.py Diejing-1.0.1.apk
+```
+
+输出文件为 `out/Diejing-1.0.2-unsigned.apk`。安装前请使用 Android SDK 的 `apksigner` 及自己的密钥签名。发布签名密钥未包含在仓库中。自行签名的安装包不能覆盖具有不同签名的安装包。
+
+## 构建 Windows 程序
 
 需要 Python 3.10 或更高版本和 Zig 0.13.0。可使用 Windows、Linux 或 macOS 构建 Windows x64 程序。在项目根目录运行
 
@@ -49,6 +72,20 @@ python build.py
 
 ## 测试
 
+界面测试使用 Python、Playwright、Chromium 和 Pillow。可通过环境变量 `CHROMIUM` 指定浏览器可执行文件。测试使用临时离线环境。以下命令默认检查 `web/`，每个脚本也接受一个目录参数，可用于检查 APK 解压后的 `assets/`。
+
+```sh
+python -m pip install playwright pillow
+python -m playwright install chromium
+python tests/wheel.py
+python tests/preview.py
+python tests/framing.py
+python tests/surfaces.py
+python tests/workbench.py
+python tests/update.py
+python tests/canvas.py
+```
+
 使用 Node.js 20 或更高版本运行 `node --test tests/model.test.cjs`。测试使用内存数据，覆盖备份、重复导入、层级引用、进度计算和异常数据。
 
 可选的浮窗回归测试需要 Node.js 24.15 或更新的 24.x 版本。在项目根目录运行 `npm install --no-save --package-lock=false jsdom@31.3.0` 和 `node tests/panels.cjs`，可模拟检查开关配色、窗口位置、切页、动画开关和快速重开。
@@ -58,6 +95,7 @@ python build.py
 ## 目录与许可
 
 - [web](web/) 包含画布界面、数据模型和交互。
+- [android-web](android-web/) 包含覆盖共享界面的 Android 专用文件。[build_android.py](build_android.py) 生成待签名的 APK。
 - [windows](windows/) 包含 Win32 窗口、WebView2 承载代码、资源和清单。
 - [build.py](build.py) 将指定的静态资源和微软加载器打包成单个 EXE。
 - [tests](tests/) 包含离线测试和二进制资源校验。
