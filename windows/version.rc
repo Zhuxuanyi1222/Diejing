@@ -1,6 +1,6 @@
 1 VERSIONINFO
- FILEVERSION 1,0,1,0
- PRODUCTVERSION 1,0,1,0
+ FILEVERSION 1,0,2,0
+ PRODUCTVERSION 1,0,2,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0
  FILEOS 0x40004L
@@ -13,12 +13,12 @@ BEGIN
     BEGIN
        VALUE "CompanyName", "Diejing contributors"
        VALUE "FileDescription", "叠境 · 目标画布"
-       VALUE "FileVersion", "1.0.1"
+       VALUE "FileVersion", "1.0.2"
        VALUE "InternalName", "Diejing"
        VALUE "LegalCopyright", "Copyright (c) 2026 Zhuxuanyi1222 and Diejing contributors"
        VALUE "OriginalFilename", "Diejing.exe"
        VALUE "ProductName", "叠境"
-       VALUE "ProductVersion", "1.0.1"
+       VALUE "ProductVersion", "1.0.2"
     END
  END
  BLOCK "VarFileInfo"
