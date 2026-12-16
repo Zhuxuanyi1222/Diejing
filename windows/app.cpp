@@ -281,7 +281,7 @@ int launch(HINSTANCE instance, int show) {
     if (!window) return 1;
     HMENU menu = GetSystemMenu(window, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.0.2 · 开源许可");
+    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.0.3 · 开源许可");
     ShowWindow(window, show);
     UpdateWindow(window);
     HMODULE loader = LoadLibraryExW(loaderPath, nullptr,
