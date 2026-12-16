@@ -1,0 +1,14 @@
+/build/
+/out/
+node_modules/
+__pycache__/
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.apk
+*.exe
+*.dll
+.env*
+.DS_Store
+Thumbs.db
