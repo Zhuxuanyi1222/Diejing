@@ -3,6 +3,7 @@
 // A saved note has a quiet one-line preview. No controls on cards with no note.
 function memoBadge(n){
  if(!n.memo?.trim())return ''
+ if(longTextCount(n.memo))return `<button class="memoBadge foldedMemo" data-a="memo" data-id="${esc(n.id)}" aria-label="查看长备注" title="查看备注">${ic('memo',16)}</button>`
  const line=n.memo.trim().replace(/\s+/g,' ').slice(0,170)
  return `<button class="memoBadge" data-a="memo" data-id="${esc(n.id)}" aria-label="查看备注，${esc(line)}" title="${esc(n.memo.slice(0,512))}">${ic('memo',16)}<span class="ellipsis">${esc(line)}</span></button>`
 }
@@ -107,11 +108,22 @@ function initInputTools(){
      const caret=selection.getRangeAt(0).getBoundingClientRect()
      if(caret.height>0)r=caret
    }
+   const scroller=el.closest('.cardContent')
+   if(scroller&&scroller.scrollHeight>scroller.clientHeight+1){
+     const viewport=scroller.getBoundingClientRect()
+     // Never move the whole canvas to chase a clipped multi-page text box.
+     if(!r.height||r.height>viewport.height||r.bottom<viewport.top-viewport.height||r.top>viewport.bottom+viewport.height)return
+     const dy=r.bottom>viewport.bottom?r.bottom-viewport.bottom:r.top<viewport.top?r.top-viewport.top:0
+     if(Math.abs(dy)>1){
+       scroller.scrollTop+=dy/Math.max(.06,positions.get(editor.n.id)?.s||s)
+       return
+     }
+   }
    const top=document.querySelector('header').getBoundingClientRect().bottom+6
    const high=Math.max(top+42,limit-60)
    if(r.top<top||r.bottom>high){
      const dy=(r.height>high-top?r.top-top:r.bottom>high?r.bottom-high:r.top-top)
-     if(Math.abs(dy)<2)return
+     if(!Number.isFinite(dy)||Math.abs(dy)<2||Math.abs(dy)>Math.max(innerHeight,limit))return
      const v=b.view,c=cameraForView()
      const d=positions.get(editor.n.id)?.d||0
      if(!v.three)v.y+=dy/s
@@ -158,7 +170,7 @@ function animatePanelWindow(before){
    panelMotion=drawer.animate([
      {opacity:0,transform:corner?'translate(8px,-14px) scale(.91)':'translateY(12px) scale(.95)'},
      {opacity:1,transform:'none'}
-   ],{duration:310,easing:ease})
+   ],{duration:motionTime(310),easing:ease})
    return
  }
  const after=panelBounds()
@@ -167,13 +179,13 @@ function animatePanelWindow(before){
    if(before[k]===after[k])continue
    from[k]=before[k]+'px';to[k]=after[k]+'px'
  }
- if(Object.keys(from).length)panelMotion=drawer.animate([from,to],{duration:270,easing:ease})
+ if(Object.keys(from).length)panelMotion=drawer.animate([from,to],{duration:motionTime(270),easing:ease})
  if(before.kind!==panel||before.page!==after.page){
    const pages=['look','type','layout','canvas','files']
    const dx=pages.indexOf(before.page)>pages.indexOf(after.page)?-12:12
    drawer.querySelector('#panelBody')?.animate([
      {opacity:.2,transform:`translateX(${dx}px)`},{opacity:1,transform:'none'}
-   ],{duration:235,easing:ease})
+   ],{duration:motionTime(235),easing:ease})
  }
 }
 function hidePanelWindow(){
@@ -192,6 +204,6 @@ function hidePanelWindow(){
  panelMotion=drawer.animate([
    {opacity:1,transform:'none'},
    {opacity:0,transform:corner?'translate(6px,-10px) scale(.94)':'translateY(9px) scale(.96)'}
- ],{duration:165,easing:'cubic-bezier(.37,0,.75,.37)',fill:'forwards'})
+ ],{duration:motionTime(165),easing:'cubic-bezier(.37,0,.75,.37)',fill:'forwards'})
  panelMotion.onfinish=finish
 }

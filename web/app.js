@@ -10,7 +10,8 @@ let data,db,b,active='',panel='',filter='all',mode='select',thick=3,source='',se
 let undoStack=[],redoStack=[],lastField=null,cameraNow,toastTimeout,modalCallback,pendingPos,writeSeq=0,gesture,ghost,heldSpace=false
 let fileRead=false,stored=false,forceLocal=false,ready=false
 const pointers=new Map(),elements=new Map(),positions=new Map()
-const here=id=>lookup(b,id),current=()=>here(active)
+let layoutIndex=null
+const here=id=>id?(layoutIndex?layoutIndex.get(id):lookup(b,id)):undefined,current=()=>here(active)
 function toast(msg){clearTimeout(toastTimeout);$('#toast').textContent=msg;$('#toast').hidden=false;toastTimeout=setTimeout(()=>$('#toast').hidden=true,2600)}
 function storageState(good,title){
  stored=good
@@ -41,7 +42,18 @@ async function load(){
  for(const board of data.boards)for(const n of board.items)migrateNote(n)
  ready=true;applyPrefs();render();if(data.time)storageState(true,'已自动保存在本机');else save()
 }
+// Do not serialize every embedded photo for every wheel or IME event.
+let saveTimer=0
+function deferSave(){
+ clearTimeout(saveTimer)
+ saveTimer=setTimeout(save,240)
+}
+function flushSave(){if(saveTimer)save()}
+window.addEventListener('pagehide',flushSave)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()})
 function save(){
+ if(ready&&b)syncInk()
+ clearTimeout(saveTimer);saveTimer=0
  if(!ready)return
  const seq=++writeSeq
  data.time=Date.now()
@@ -71,8 +83,13 @@ function remember(field=null){
 function historyStep(back=true){
  const from=back?undoStack:redoStack
  if(!from.length)return
- ;(back?redoStack:undoStack).push(snapshot())
- Object.assign(b,from.pop());lastField=null
+ const {frame,...entry}=from.pop(),now=snapshot()
+ if(frame&&frame.three===b.view.three){
+   now.frame=canvasFrame()
+   Object.assign(b.view,frame)
+ }
+ ;(back?redoStack:undoStack).push(now)
+ Object.assign(b,entry);lastField=null
  selected.clear();if(mode!=='pen')mode='select';source=''
  if(panel==='edit'&&!current())closePanel()
  render();save()
@@ -125,31 +142,38 @@ toolbar.innerHTML=toolsList.map(type=>type==='|'?split:`<button data-a="${type}"
 function toolsState(){
  for(const top of $$('header .end button'))top.setAttribute('aria-pressed',String(panel===top.dataset.a))
  const three=b.view.three
+ syncViewEffects()
  $('#area').classList.toggle('spatial',three)
  const flip=$('#flip')
  flip.innerHTML=ic(three?'plane':'cube',19)+(three?'2D':'3D')
  flip.title=three?'切换到 2D':'切换到 3D';flip.setAttribute('aria-label',flip.title)
- flip.hidden=!!panel||mode!=='select'
+ flip.hidden=!!panel||mode!=='select'||selected.size>1
  toolbar.querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.a===mode))
- stage.className=heldSpace?'hand':mode==='connect'?'draw':mode==='pen'?'draw annotating':three?'space3':''
+ stage.className=heldSpace?'hand':mode==='connect'||mode==='follow'?'draw':mode==='pen'?'draw annotating':three?'space3':''
  const bar=$('#modebar'),sp=$('#spatial')
  let info=''
  if(mode==='connect')info='<span>点选另一张卡片建立关系线</span>'
+ else if(mode==='follow')info='<span>点选要跟随的卡片</span>'
  else if(mode==='pen')info=brushControls()
- else if(selected.size>1)info=`<span>已选 ${selected.size} 项</span>${action('group','group','分组','textbtn')}${btn('duplicate','copy','复制所选')}${btn('delete','trash','删除所选','iconbtn danger')}`
+ const multi=$('#multiTools')
+ if(multi){
+   multi.hidden=!!panel||mode!=='select'||selected.size<2
+   if(!multi.hidden)multi.innerHTML=multiControls(selected.size)
+ }
  bar.innerHTML=info?info+(mode==='pen'?action('stop','check','完成','primary'):action('stop','close','结束','textbtn')):''
  bar.classList.toggle('brushBar',mode==='pen')
  bar.hidden=!info
  sp.hidden=true
  $('#intro').textContent=three?(finePointer()?'右键拖动环绕，中键平移画布':'单指环绕，双指平移或缩放'):(finePointer()?'双击空白处输入文字，或从下方拖入卡片':'双击空白处添加文本，双指缩放画布')
  $('#welcome').hidden=b.items.some(visibleItem)||mode!=='select'
- selectionBar();refreshOrbit();controls();updateLayout()
+ selectionBar();refreshOrbit();controls();updateLayout();renderPorts()
 }
 function changeMode(m){
  endTyping();stopOrbit();if(m==='pen')b.hideMarks=false;mode=m;source='';wirePoint=null;$('#stroke').innerHTML='';selected.clear()
  closePanel();toolsState();highlight()
 }
 function highlight(){
+ renderPorts()
  for(const [id,el] of elements)el.classList.toggle('chosen',id===active||selected.has(id)||id===source)
 }
 function checkbox(done,attr){return `<button data-a="check" class="box ${done?'checked':''}" role="checkbox" aria-checked="${done}" aria-label="切换完成状态" ${attr}>${done?ic('check',15):''}</button>`}
@@ -159,7 +183,7 @@ function donut(m){
 }
 const progress=m=>`<div class="bar"><i style="width:${100*m.value}%;${m.complete?'background:#16b68d':''}"></i></div>`
 function renderCards(){
- syncConditions()
+ syncConditions();syncInk()
  const memo=new Map()
  for(const [id,el] of elements)if(!here(id)){el.remove();clearSolid(id);elements.delete(id)}
  for(const n of b.items){
@@ -169,20 +193,32 @@ function renderCards(){
    el.classList.toggle('imageNamed',n.type==='image'&&prefs().imageNames)
    styleCard(n,el)
    el.classList.toggle('penText',n.kind==='text');el.hidden=!visibleItem(n)
-   if(n.type==='group'||n.type==='pen'){el.style.width=n.w+'px';el.style.height=n.autoText?'auto':n.h+'px'}
-   else{el.style.width=n.size?n.size.w+'px':'';el.style.height=n.size?n.size.h+'px':''}
-   el.ariaLabel=titleOf(n);if(editor?.n===n)continue
+   const size=shownSize(n)
+   el.style.width=size?size.w+'px':''
+   el.style.height=n.autoText?'auto':size?size.h+'px':''
+   el._faceTitle=surfaceTitle(n)
+   el.ariaLabel=el._faceTitle+(el.dataset.side?' · 背面':'')
+   if(editor?.n===n)continue
    el.classList.toggle('hasMemo',!!n.memo?.trim())
    el.classList.toggle('memoTiny',!!(n.size&&n.size.h<122))
    const html=cardBody(n,memo)+memoBadge(n)
    if(el._last!==html){
-     const scroll=el.querySelector('.cardContent')?.scrollTop||0
+     let scroll=el.querySelector('.cardContent')?.scrollTop||0
+     const folded=html.includes('class="textFold"')
+     if(folded&&!el._folded)el._planeScroll=scroll
+     if(!folded&&el._folded){scroll=el._planeScroll||0;delete el._planeScroll}
+     el._folded=folded
      const prevX=el.querySelector('.dataScroll')?.scrollLeft,plotX=el.querySelector('.plot')?.scrollLeft
      el.innerHTML=html;el._last=html
      if(prevX&&el.querySelector('.dataScroll'))el.querySelector('.dataScroll').scrollLeft=prevX
      if(plotX&&el.querySelector('.plot'))el.querySelector('.plot').scrollLeft=plotX
      if(scroll&&el.querySelector('.cardContent'))el.querySelector('.cardContent').scrollTop=scroll
      const pic=el.querySelector('img');if(pic)pic.onload=pic.onerror=updateImage
+   }
+   // Do not rebuild a multi-megabyte data URL for an unrelated edit.
+   if(n.type==='image'){
+     const pic=el.querySelector('img.pic')
+     if(pic&&pic._source!==n.data){pic._source=n.data;pic.src=n.data}
    }
  }
  if(migrateMarks()){renderCards();save();return}
@@ -194,85 +230,126 @@ function renderCards(){
 function layerOf(n){return n.parent&&here(n.parent)?here(n.parent).z:n.z}
 function depth(n){const layer=here(n.parent)||n;return b.view.three?(layer.z+(layer.shift||0))*b.view.gap:0}
 function viewNow(){return b.view}
-function cameraForView(){return camera(viewNow(),stage.clientWidth,stage.clientHeight)}
-function drawGrid(cam,width,height){
- const d=Math.min(2,devicePixelRatio||1),ctx=grid.getContext('2d')
- if(grid.width!==Math.round(width*d)||grid.height!==Math.round(height*d)){grid.width=Math.round(width*d);grid.height=Math.round(height*d)}
- ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,width,height)
+function cameraLens(v){
+ // Prevent oversized cards crossing the camera plane. The rotation-invariant
+ // radius keeps the same lens during orbit, for both faces, picking and rims.
+ let radius=0
+ if(v.three)for(const n of b.items){
+   if(!visibleItem(n)||freeInk(n))continue
+   const size=shownSize(n)
+   if(size)radius=Math.max(radius,Math.hypot(size.w,size.h)/2)
+ }
+ return radius*2.35
+}
+function cameraForView(){
  const v=viewNow()
+ return camera(v,stage.clientWidth,stage.clientHeight,false,cameraLens(v)*v.s)
+}
+let lastGrid='',pendingLayout=0
+function requestLayout(){
+ if(!pendingLayout)pendingLayout=requestAnimationFrame(()=>{pendingLayout=0;layout()})
+}
+function drawGrid(cam,width,height){
+ const v=viewNow(),low=v.three&&prefs().performance3D&&cameraMoving()
+ const d=low?1:Math.min(2,devicePixelRatio||1)
+ const stamp=[width,height,d,low,v.grid,v.three,v.s,v.x,v.y,v.cz,v.yaw,v.pitch,cam.focal,paper().dot].join('|')
+ if(stamp===lastGrid)return
+ lastGrid=stamp
+ const ctx=grid.getContext('2d')
+ if(grid.width!==Math.round(width*d)||grid.height!==Math.round(height*d)){grid.width=Math.round(width*d);grid.height=Math.round(height*d)}
+ if(v.three||!v.grid)grid.style.backgroundImage=''
+ if(v.three||grid._spatial){ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,width,height)}
+ grid._spatial=!!v.three
  if(!v.grid)return
  const step=gridPitch(v.s)
  const sx=Math.round(v.x/step)*step,sy=Math.round(v.y/step)*step
- const nx=Math.ceil((width/2+40)/(step*v.s)),ny=Math.ceil((height/2+40)/(step*v.s))
- ctx.fillStyle=paper().dot
  if(!v.three){
-   ctx.beginPath()
-   for(let i=-nx;i<=nx;i++)for(let j=-ny;j<=ny;j++){
-     const x=width/2+(sx-v.x+i*step)*v.s,y=height/2+(sy-v.y+j*step)*v.s
-     ctx.moveTo(x+1,y);ctx.arc(x,y,1,0,Math.PI*2)
-   }
-   ctx.fill();return
+   const px=step*v.s
+   grid.style.backgroundImage='radial-gradient(circle,'+paper().dot+' .85px,transparent 1.2px)'
+   grid.style.backgroundSize=px+'px '+px+'px'
+   grid.style.backgroundPosition=(width/2+(sx-v.x)*v.s-px/2)+'px '+(height/2+(sy-v.y)*v.s-px/2)+'px'
+   return
  }
  grid3d(cam,width,height,ctx,step)
 }
 function layout(){
- if(!b)return
- const v=viewNow(),cam=cameraNow=cameraForView()
- drawGrid(cam,stage.clientWidth,stage.clientHeight)
- $('#percent').textContent=Math.round(v.s*100)+'%'
+ if(zoomBurst)stopWheel(false)
+ if(pendingLayout){cancelAnimationFrame(pendingLayout);pendingLayout=0}
+ if(!b||preparingFlight)return
+ syncViewEffects()
+ layoutIndex=new Map()
+ for(const n of b.items)layoutIndex.set(n.id,n)
+ try{paintScene()}finally{layoutIndex=null}
+ if(memoStrip)queueMemoPosition()
+}
+function paintScene(job=null){
+ if(!job){syncInk();followEdge(gesture)}
+ const v=viewNow(),cam=cameraNow=job?burstCamera(v,job):cameraForView()
+ const width=cam.cx*2,height=cam.cy*2
+ drawGrid(cam,width,height)
+ const percent=$('#percent'),label=v.s<.01?'<1%':Math.round(v.s*100)+'%'
+ if(percent.textContent!==label)percent.textContent=label
  if(v.three){
-   meter();$('#welcome').style.setProperty('--ax',Math.sin(v.pitch)*32+'deg')
-   $('#welcome').style.setProperty('--ay',Math.sin(v.yaw)*47+'deg')
+   if(!job)drawSphere()
+   const welcome=$('#welcome')
+   if(!welcome.hidden){
+     welcome.style.setProperty('--ax',Math.sin(v.pitch)*32+'deg')
+     welcome.style.setProperty('--ay',Math.sin(v.yaw)*47+'deg')
+   }
  }
  positions.clear()
- for(const [i,n] of b.items.entries()){
-   const {point:p,face}=cardPose(n,cam,depth(n)),el=elements.get(n.id)
-   if(!el)continue
-   const hidden=!visibleItem(n);if(el.hidden!==hidden)el.hidden=hidden
-   if(el.hidden){paintSolid(n,el,cam,null,0);continue}
-   presentFace(n,el,p)
-   const solid=solidBounds(n,cam,face,p,el.offsetWidth,el.offsetHeight)
-   positions.set(n.id,solid)
-   el.style.visibility=p.edge||p.d>=cam.focal*.9?'hidden':'visible'
-   const order=n.type==='group'?2:(n.type==='pen'?700000:320000)+Math.round(clamp(v.three?solid.d*4:0,-80000,80000))*2+2*i
-   el.style.zIndex=String(order)
-   paintSolid(n,el,face,p,order)
-   el.style.left=cam.cx+'px';el.style.top=cam.cy+'px'
-   el.style.transform=v.three&&!v.front&&!flatCard(n)?`translate(-50%,-50%) perspective(${cam.focal}px) translate3d(${p.dx}px,${p.dy}px,${p.d}px) rotateX(${face.tiltX}rad) rotateY(${face.tiltY}rad) scale(${v.s})`:`translate(-50%,-50%) translate(${p.x-cam.cx}px,${p.y-cam.cy}px) scale(${p.s})`
+ const batch=job?job.items:[]
+ if(job){
+   for(const row of batch){
+     const {point:p,face}=cardPose(row.n,cam,row.z)
+     row.p=p;row.face=face;presentFace(row.n,row.el,p)
+   }
+ }else{
+   for(const [i,n] of b.items.entries()){
+     const el=elements.get(n.id)
+     if(!el)continue
+     const hidden=!visibleItem(n)
+     if(el.hidden!==hidden)el.hidden=hidden
+     if(hidden){resetLargeFace(el);paintSolid(n,el,cam,null,0);continue}
+     const {point:p,face}=cardPose(n,cam,depth(n))
+     presentFace(n,el,p)
+     batch.push({i,n,el,p,face})
+   }
+   // Finish all geometry reads before mutating transforms or SVG paths.
+   for(const row of batch){row.w=row.el.offsetWidth;row.h=row.el.offsetHeight}
  }
- renderLines(cam)
+ for(const row of batch){
+   if(row.n.type==='image'&&v.three&&!row.picture)measurePicture(row)
+ }
+ for(const row of batch){
+   const {i,n,el,p,face,w,h}=row
+   if(!el._folded)el._planeHeight=h
+   const solid=solidBounds(n,cam,face,p,w,h)
+   positions.set(n.id,solid)
+   const pts=solid.corners
+   const outside=pts.length>0&&(pts.every(q=>q.x< -96)||pts.every(q=>q.x>width+96)||
+      pts.every(q=>q.y< -96)||pts.every(q=>q.y>height+96))
+   const culled=outside||p.d>=cam.focal*.9
+   el.style.visibility=p.edge||culled?'hidden':'visible'
+   if(culled){
+     resetLargeFace(el)
+     paintSolid(n,el,face,null,0)
+     if(!v.three)el.style.transform='none'
+     continue
+   }
+   const order=flatCard(n)?3000000+2*i:n.type==='group'?2:320000+Math.round(clamp(v.three?solid.d*4:0,-80000,80000))*2+2*i
+   el.style.zIndex=String(order)
+   const interior=limitSurface(row,v)
+   paintSolid(n,el,face,interior?null:p,order,w,h)
+   el.style.left=cam.cx+'px';el.style.top=cam.cy+'px'
+   el.style.transform=v.three&&!v.front&&!freeInk(n)?'translate(-50%,-50%) perspective('+cam.focal+'px) translate3d('+p.dx+'px,'+p.dy+'px,'+p.d+'px) rotateX('+face.tiltX+'rad) rotateY('+face.tiltY+'rad) scale('+v.s+')':'translate(-50%,-50%) translate('+(p.x-cam.cx)+'px,'+(p.y-cam.cy)+'px) scale('+p.s+')'
+ }
+ renderLines(cam);renderPorts()
 }
 function focusOn(n,scale){
  const v=b.view
  if(scale)v.s=scale
  v.x=n.x;v.y=n.y;v.cz=depth(n)
- layout();save()
-}
-function zoomTo(to,x=stage.clientWidth/2,y=stage.clientHeight/2){
- const v=b.view,p=cameraForView().atDepth(x,y)
- v.s=clamp(to,.06,3)
- const q=cameraForView().atDepth(x,y)
- translateView(v,v,p,q)
- layout();save()
-}
-function fit(orbit=false){
- const v=b.view,shown=b.items.filter(visibleItem)
- if(!shown.length){v.x=v.y=v.cz=0;v.s=1;layout();save();return}
- const sizes=shown.map(n=>{const el=elements.get(n.id);return {n,w:el.offsetWidth,h:el.offsetHeight+(n.type==='group'?68:0),z:depth(n)}})
- const extent=f=>{let a=Infinity,c=-Infinity;for(const item of sizes){const [min,max]=f(item);a=Math.min(min,a);c=Math.max(max,c)}return (a+c)/2}
- v.x=extent(({n,w})=>[n.x-w/2,n.x+w/2]);v.y=extent(({n,h})=>[n.y-h/2,n.y+h/2]);v.cz=extent(({z})=>[z,z]);if(orbit===true){fitOrbit();return}
- v.s=1
- for(let i=0;i<14;i++){
-   const cam=cameraForView()
-   let m=1
-   for(const {n,w,h,z} of sizes){
-     const {point:p,face}=cardPose(n,cam,z)
-     m=Math.max(m,p.d/(cam.focal*.64))
-     for(const t of solidBounds(n,cam,face,p,w,h).corners)m=Math.max(m,Math.abs(t.x-cam.cx)/Math.max(70,cam.cx-26),Math.abs(t.y-cam.cy)/Math.max(52,cam.cy-(panel?30:v.three&&innerWidth<701?135:103)))
-   }
-   if(m<1.01)break
-   v.s=Math.max(.06,v.s/Math.min(2,m*1.016))
- }
  layout();save()
 }
 function render(){
@@ -375,8 +452,16 @@ function paintPanel(keepScroll){
 
 function changeInput(el,finish=false){
  if(handleSettingInput(el,finish))return
+ if(el.dataset.pref==='cardLimit'&&!finish){$('#pref-cardLimit').textContent=el.value+' px';return}
+ if(el.dataset.pref==='textLimit3D'&&!finish){$('#pref-textLimit3D').textContent=el.value+' 字';return}
  if(el.dataset.pref){setPref(el.dataset.pref,el.value,true);return}
- if(el.id==='angle'){stopOrbit();b.view.yaw=wrap(+el.value*Math.PI/180);layout();save();return}
+ if(el.id==='lineColor'){setLine('color',el.value,el);return}
+ if(el.id==='lineHex'){
+   const value='#'+el.value.trim().replace(/^#/,'')
+   if(safeColor(value))setLine('color',value,el)
+   if(finish&&selectedLine())el.value=styleOf(selectedLine()).color.slice(1)
+   return
+ }
  if(el.id==='lineWidth'){setLine('width',+el.value,el);return}
  if(el.id==='query'){$('#results').innerHTML=results(el.value);return}
  if(!drawer.contains(el)||!current())return
@@ -410,7 +495,7 @@ function changeInput(el,finish=false){
  renderCards();save()
 }
 document.addEventListener('input',e=>{if(e.target.tagName!=='SELECT')changeInput(e.target)})
-document.addEventListener('change',e=>{if(e.target.tagName==='SELECT'||e.target.type==='number'||e.target.dataset?.hex||e.target.dataset?.meter)changeInput(e.target,true)})
+document.addEventListener('change',e=>{if(e.target.id==='lineHex'||e.target.tagName==='SELECT'||e.target.dataset.pref==='textLimit3D'||e.target.dataset.pref==='cardLimit'||e.target.type==='number'||e.target.dataset?.hex||e.target.dataset?.meter)changeInput(e.target,true)})
 drawer.addEventListener('focusout',e=>{if(e.target===lastField)lastField=null})
 function addRow(kind='check',labels=['']){
  const n=current();if(!n)return
@@ -434,8 +519,8 @@ function newPoint(z=0,loc){
  return at
 }
 function attachToGroup(n){
- if(n.type==='group'||n.box)return
- n.parent=b.items.slice().reverse().find(g=>g.type==='group'&&Math.abs(n.x-g.x)<g.w/2&&Math.abs(n.y-g.y)<g.h/2)?.id||null
+ if(n.type==='group'||n.box||n.inkOwner)return
+ n.parent=b.items.slice().reverse().find(g=>g.type==='group'&&Math.abs(n.x-g.x)<shownSize(g).w/2&&Math.abs(n.y-g.y)<shownSize(g).h/2)?.id||null
 }
 function spawn(type,loc,extras={}){
  const z=type==='group'?0:[0,1,-1,2,-2][b.items.length%5]
@@ -443,14 +528,14 @@ function spawn(type,loc,extras={}){
  const n={...make(type,p.x,p.y),z,...extras}
  if(type==='group'){
    n.color=1
-   const children=b.items.filter(t=>selected.has(t.id)&&t.type!=='group')
+   const children=b.items.filter(t=>selected.has(t.id)&&t.type!=='group'&&!t.inkOwner)
    if(children.length){
      const xs=children.flatMap(t=>[t.x-elements.get(t.id).offsetWidth/2,t.x+elements.get(t.id).offsetWidth/2])
      const ys=children.flatMap(t=>[t.y-elements.get(t.id).offsetHeight/2,t.y+elements.get(t.id).offsetHeight/2])
      n.w=Math.max(...xs)-Math.min(...xs)+72;n.h=Math.max(...ys)-Math.min(...ys)+72
      n.x=(Math.max(...xs)+Math.min(...xs))/2;n.y=(Math.max(...ys)+Math.min(...ys))/2
      for(const child of children)child.parent=n.id
-   }else for(const t of b.items)if(t.type!=='group'&&!t.parent&&!t.box&&Math.abs(t.x-p.x)<n.w/2&&Math.abs(t.y-p.y)<n.h/2)t.parent=n.id
+   }else for(const t of b.items)if(t.type!=='group'&&!t.parent&&!t.box&&!t.inkOwner&&Math.abs(t.x-p.x)<n.w/2&&Math.abs(t.y-p.y)<n.h/2)t.parent=n.id
  }else attachToGroup(n)
  b.items.push(n);return n
 }
@@ -502,9 +587,9 @@ async function addFiles(files,loc){
 $('#upload').onchange=e=>{addFiles([...e.target.files],pendingPos);e.target.value='';pendingPos=null}
 function selectedItems(withChildren=false){
  const ids=active?new Set([active]):selected
- if(!withChildren)return b.items.filter(n=>ids.has(n.id))
+ if(!withChildren)return b.items.filter(n=>ids.has(n.id)||n.inkOwner&&ids.has(n.inkOwner))
  const expanded=new Set(ids)
- for(let i=0;i<3;i++)for(const n of b.items)if(expanded.has(n.parent)||expanded.has(n.box)||expanded.has(n.conditionOf))expanded.add(n.id)
+ for(let i=0;i<3;i++)for(const n of b.items)if(expanded.has(n.parent)||expanded.has(n.box)||expanded.has(n.conditionOf)||n.inkOwner&&expanded.has(n.inkOwner))expanded.add(n.id)
  return b.items.filter(n=>expanded.has(n.id))
 }
 function removeSelected(){
@@ -519,6 +604,7 @@ function removeSelected(){
    }
    b.items=b.items.filter(n=>!ids.has(n.id))
    for(const n of b.items){
+     if(ids.has(n.lastInkOwner))delete n.lastInkOwner
      if(ids.has(n.parent))n.parent=null
      if(ids.has(n.box))n.box=null
      for(const r of n.rows)if(ids.has(r.cardId))delete r.cardId
@@ -546,25 +632,95 @@ function duplicate(){
    n.rows.forEach((r,j)=>{if(r.kind==='ref'&&!r.ref)r.ref=list[i].rows[j].ref})
  })
  b.marks=[...(b.marks||[]),...copies.marks];b.items.push(...copies.items);b.edges.push(...copies.edges);changeMode('select');renderCards()
- const shown=copies.items.filter(visibleItem)
+ const shown=copies.items.filter(n=>visibleItem(n)&&!n.inkOwner)
  if(shown.length===1)pickCard(shown[0])
  else{selected=new Set(shown.map(n=>n.id));toolsState();highlight()}
  save()
 }
-function arrange(){
- if(!b.items.length){toast('画布上还没有卡片');return}
- remember();changeMode('select')
- const list=b.items.filter(t=>!t.parent&&visibleItem(t))
- const columns=Math.max(1,Math.ceil(Math.sqrt(list.length*stage.clientWidth/stage.clientHeight)))
- let x=0,y=0,h=0
- list.forEach((n,i)=>{
-   const el=elements.get(n.id),w=el.offsetWidth+56,hh=el.offsetHeight+88
-   if(i%columns===0){x=0;y+=h;h=0}
-   const dx=x+w/2-n.x,dy=y+hh/2-n.y
-   for(const t of b.items)if(t===n||t.parent===n.id){t.x+=dx;t.y+=dy}
-   x+=w;h=Math.max(h,hh)
+// Arrange visible units in canvas space. A group and its members move by
+// the same delta. Contained items stay in their module or goal.
+function arrange(onlySelection=false){
+ const ids=onlySelection?new Set(selected):null
+ const shown=b.items.filter(visibleItem)
+ const roots=new Map()
+ const unitOf=n=>{const host=inkHost(n)||n;return host.parent||host.id}
+ if(ids)for(const n of shown)if(ids.has(n.id))ids.add(unitOf(n))
+ for(const n of shown){
+   if(n.parent||n.inkOwner||ids&&!ids.has(n.id))continue
+   roots.set(n.id,{n,items:[],left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity})
+ }
+ function include(unit,n){
+   const el=elements.get(n.id)
+   // On a board opened directly in 3D, reserve room for auto-height text in 2D.
+   const reserved=el._folded&&!n.size&&n.type!=='pen'&&n.type!=='group'?(el._planeHeight||550):0
+   const w=el.offsetWidth,h=Math.max(el.offsetHeight,reserved)
+   unit.items.push(n)
+   unit.left=Math.min(unit.left,n.x-w/2)
+   unit.top=Math.min(unit.top,n.y-h/2-(n.type==='group'?44:0))
+   unit.right=Math.max(unit.right,n.x+w/2)
+   unit.bottom=Math.max(unit.bottom,n.y+h/2)
+ }
+ for(const n of shown){
+   const unit=roots.get(unitOf(n))
+   if(unit)include(unit,n)
+ }
+ // Freehand marks drawn on a card should travel with that card. Do not
+ // change any stored ownership or move unselected marks in a local tidy.
+ if(!ids)for(const [id,unit] of roots){
+   const p=unit.n
+   if(p.type!=='pen'||p.kind==='text'||p.inkOwner!==undefined)continue
+   let host=null,layer=-Infinity
+   for(const n of shown){
+     if(n.type==='pen'||n.type==='group')continue
+     const el=elements.get(n.id)
+     if(Math.abs(p.x-n.x)>el.offsetWidth/2||Math.abs(p.y-n.y)>el.offsetHeight/2)continue
+     const z=+el.style.zIndex
+     if(z>=layer){host=roots.get(unitOf(n));layer=z}
+   }
+   if(host){include(host,p);roots.delete(id)}
+ }
+ const units=[...roots.values()]
+ if(units.length<2){toast(onlySelection?'请先选中至少两张独立卡片':'至少需要两张独立卡片');return}
+ const bounds=units.reduce((r,u)=>({
+   x0:Math.min(r.x0,u.left),y0:Math.min(r.y0,u.top),
+   x1:Math.max(r.x1,u.right),y1:Math.max(r.y1,u.bottom)
+ }),{x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity})
+ const aspect=stage.clientWidth/Math.max(1,stage.clientHeight)
+ const gap=48
+ // Choose the grid that uses the viewport best, allowing unequal sizes.
+ const ideal=Math.sqrt(units.length*aspect)
+ const options=new Set([1,units.length])
+ for(let i=-3;i<=3;i++)options.add(clamp(Math.round(ideal)+i,1,units.length))
+ let grid=null
+ for(const count of options){
+   const cols=Array(count).fill(0),rows=Array(Math.ceil(units.length/count)).fill(0)
+   units.forEach((u,i)=>{
+     cols[i%count]=Math.max(cols[i%count],u.right-u.left)
+     rows[Math.floor(i/count)]=Math.max(rows[Math.floor(i/count)],u.bottom-u.top)
+   })
+   const span=line=>line.reduce((a,x)=>a+x+gap,-gap)
+   const w=span(cols),h=span(rows),score=Math.max(w/aspect,h)+.04*(w/aspect+h)
+   if(!grid||score<grid.score)grid={count,cols,rows,w,h,score}
+ }
+ const startX=(bounds.x0+bounds.x1-grid.w)/2,startY=(bounds.y0+bounds.y1-grid.h)/2
+ let x=startX,y=startY
+ const moves=[]
+ units.forEach((u,i)=>{
+   const col=i%grid.count,row=Math.floor(i/grid.count)
+   if(!col&&i){x=startX;y+=grid.rows[row-1]+gap}
+   const dx=Math.round(x-u.left),dy=Math.round(y-u.top)
+   if(dx||dy)moves.push({unit:u,dx,dy})
+   x+=grid.cols[col]+gap
  })
- fit();save()
+ if(!moves.length){toast('卡片已对齐');return}
+ stopOrbit();endTyping();remember()
+ undoStack[undoStack.length-1].frame=canvasFrame()
+ for(const {unit,dx,dy} of moves)for(const n of unit.items){
+   n.x=bound(n.x+dx);n.y=bound(n.y+dy)
+ }
+ if(!onlySelection){changeMode('select');fit()}
+ else{layout();save()}
+ toast(onlySelection?'已整理所选，可撤销':'已整理画布，可撤销')
 }
 function startFromList(n){
  remember()
@@ -573,16 +729,15 @@ function startFromList(n){
  renderCards();revealNew(g);pickCard(g);editHere(g,'title');save()
 }
 function showHelp(){
- showModal('操作指南',`<p><b>画布操作</b><br>左键拖空白处框选，中键拖动整个视图，滚轮缩放。手机单指平移，长按空白处后拖动框选，双指平移和缩放。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。</p><p><b>编辑卡片</b><br>单击选中，再点文字输入。拖动标题左侧的手柄移动卡片，拖动右下角调整尺寸。长按卡片或右键可添加备注、管理关系线。点卡片上的备注摘要可查看和修改。点图片按钮导入，也可拖放或粘贴。</p><p><b>自由批注</b><br>选择笔、荧光笔或文字。点完成后可自由移动批注。橡皮擦可移除单条批注。</p><p><b>目标与条件</b><br>目标进度由必要条件计算。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。独立进度条可拖动，并可从卡片菜单关联柱状图、饼状图。点「编辑条件」修改条件类型、数值和权重，关联清单或子目标。所有必要条件满足后才达成目标。</p><p><b>3D 空间</b><br>右键拖动、按住 Alt 键左拖或单指拖动空白处可 360° 环绕。拖动三维球转动视角，点击坐标轴对齐视线。「背」可查看卡片背面，选中背面再点一次即可转回正面。在设置的「画布」中可开关背面。</p><p><b>插入与收纳</b><br>从插入菜单创建图表和表格。选中后点击单元格即可输入。在收纳模块内可逐项展开，点取出按钮放回画布。</p><p><b>布局与字体</b><br>「外观」可单独控制玻璃效果是否应用到卡片。在设置里选择「布局」移动组件，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。</p><p><b>存储</b><br>内容保存在本机，请定期导出备份。</p>`,null,'知道了')
+ showModal('操作指南',`<p><b>画布操作</b><br>左键拖空白处框选，中键拖动整个视图，滚轮缩放。手机单指平移，长按空白处松开打开菜单，长按后拖动框选，双指平移和缩放。右键点击画布可一键整理，多选后右键点击所选卡片只整理所选内容。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。</p><p><b>编辑卡片</b><br>单击选中，再点文字输入。拖动标题左侧的手柄移动卡片，拖动右下角调整尺寸。在「设置 → 画布」可开关分档缩放、设置每档像素和卡片单边上限。移动卡片保持视图不变，点适应画布可看全。缩小画布至所有卡片都能看全时停止。长按卡片或右键可添加备注。选中卡片后将右上角圆点拖到另一张卡片即可连线。单选时才显示圆点。点圆点或线条可管理关系线，独立设置颜色、箭头和线型。点备注摘要在卡片旁阅读或编辑。保存或点外部保留输入，取消则放弃修改。点图片按钮导入，也可拖放或粘贴。</p><p><b>自由批注</b><br>可用画笔、荧光笔、文字或形状。在卡片上起笔的批注会贴合卡面并跟随转动，仍可单独拖动。显示背面时，批注只在落笔的那一面显示。长按或右击批注，取消跟随后可以重新跟随原卡片，也可选择跟随另一张卡片。橡皮擦可移除单条批注。</p><p><b>目标与条件</b><br>目标进度由必要条件计算。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。独立进度条可拖动。点「编辑条件」修改条件类型、数值和权重，关联清单或子目标。所有必要条件满足后才达成目标。</p><p><b>3D 空间</b><br>右键拖动、按住 Alt 键左拖或单指拖动空白处可 360° 环绕。拖动三维球转动视角，点击坐标轴对齐视线。点击球下方的播放键自动环绕，再点暂停。转到背后可查看卡片背面，选中背面再点一次即可转回正面。在「设置 → 外观」可调整动画速率、关闭 3D 液态玻璃或打开 3D 性能模式。在「设置 → 画布」可开关背面或更改长文本阈值。选中折叠的长文本后，再点字数可在 2D 中查看全文。</p><p><b>插入与收纳</b><br>从插入菜单创建表格。选中后点击单元格即可输入。在收纳模块内可逐项展开，点取出按钮放回画布。</p><p><b>布局与字体</b><br>「外观」可单独控制玻璃效果是否应用到卡片。在「设置 → 布局 → 自定义界面」可移动组件、调整各按钮大小和排列方向，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。</p><p><b>存储</b><br>内容保存在本机，请定期导出备份。</p>`,null,'知道了')
 }
 
 function doAction(act,el,loc){
  if(!ready)return
  const n=current(),d=el?.dataset||{},i=Number(d.index),v=b.view
- if(act==='orbitInfo'){toast('右键拖动或单指拖动空白处环绕，也可拖动角度条');return}
  if(appearanceAction(act,d)||handleAction(act,d,el))return
  if(act==='cancel'){modal.close();return}
- if(['plain','goal','note','image','list','link','group','file','table','bars','pie','module','progress'].includes(act))return add(act,loc)
+ if(['plain','goal','note','image','list','link','group','file','table','module','progress'].includes(act))return add(act,loc)
  if(['pen','connect'].includes(act))return changeMode(mode===act?'select':act)
  switch(act){
    case 'boards':boardsMenu(el);break
@@ -596,7 +751,7 @@ function doAction(act,el,loc){
    case 'import':$('#restore').click();break
    case 'storage':showModal('存储状态',`<p>${stored?'内容已自动保存在本机。':'本机无法保存最新内容。'}清除应用数据会移除本机内容。请定期导出备份，换设备后可导入。</p>`,exportData,'导出备份');break
    case 'help':showHelp();break
-   case 'arrange':arrange();break
+   case 'arrange':arrange(d.scope==='selection');break
 
    case 'undo':historyStep();break
    case 'redo':historyStep(false);break
@@ -605,7 +760,6 @@ function doAction(act,el,loc){
    case 'resetzoom':zoomTo(1);break
    case 'fit':fit();break
    case 'byDepth':changeMode('select');depthLayout();break
-   case 'reset3':glide(()=>{Object.assign(v,{pitch:.34,yaw:-.48});toolsState();fit()});break
    case 'stop':changeMode('select');break
    case 'close':closePanel();toolsState();break
    case 'overview':case 'search':if(panel===act){closePanel();toolsState()}else openPanel(act,'',act==='search'?'#query':'');break
@@ -660,7 +814,7 @@ function pinching(){
 function pauseClick(){blockClick=true;setTimeout(()=>blockClick=false,50)}
 toolbar.addEventListener('pointerdown',e=>{
  const el=e.target.closest('button')
- if(e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','progress','bars','pie','table'].includes(el.dataset.a))return
+ if(e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','progress','table'].includes(el.dataset.a))return
  el.setPointerCapture(e.pointerId)
  ghost={el,start:localPoint(e),action:el.dataset.a,id:e.pointerId}
 })
@@ -683,6 +837,7 @@ toolbar.addEventListener('pointerup',e=>{
 toolbar.onpointercancel=e=>{if(ghost?.id===e.pointerId){ghost.ui?.remove();ghost=null}}
 window.addEventListener('blur',()=>{ghost?.ui?.remove();ghost=null})
 function startContact(e){
+ if(pendingLayout)layout()
  cancelHold()
  if(!ready||customLayout||e.button>2)return
  const orbitMouse=b.view.three&&e.pointerType==='mouse'&&(e.button===2||e.button===0&&e.altKey)
@@ -695,6 +850,7 @@ function startContact(e){
  if(!e.direct){try{stage.setPointerCapture(e.pointerId)}catch{}}
  pointers.set(e.pointerId,p)
  if(pointers.size>=2){
+   if(gesture?.type==='port')clearPort()
    if(gesture?.node){
      const card=elements.get(gesture.node.id)
      if(card){card.classList.remove('moving');delete card.dataset.measure}
@@ -703,19 +859,28 @@ function startContact(e){
    cancelHold();rightOrbit=false;stage.classList.remove('grab');stage.classList.remove('sizing')
    $('#stroke').innerHTML='';$('#marquee').hidden=true
    const pinch=pinching()
-   gesture={type:'pinch',pinch,startScale:b.view.s,anchor:cameraForView().atDepth(pinch.x,pinch.y)}
+   gesture={type:'pinch',pinch,startScale:b.view.s,minimum:overview(),anchor:cameraForView().atDepth(pinch.x,pinch.y)}
    return
+ }
+ const port=mode==='select'&&e.button===0&&!heldSpace&&!orbitMouse&&e.target.closest('.portGrip')
+ if(port){
+   const host=here(port.dataset.port)
+   if(!host)return
+   const q=planeFor(host)
+   gesture={type:'port',node:host,start:p,corner:q.screen(q.w,0),id:e.pointerId,moved:false}
+   stage.classList.add('wiring');e.preventDefault();return
  }
  const node=here(e.target.closest('.card')?.dataset.id)
  const mouse=e.pointerType==='mouse'
  const gripHit=e.target.closest('.resizeGrip')
- const type=e.button===1||heldSpace?'pan':orbitMouse?'rotate':mode==='pen'?'draw':mode==='connect'?(node?'wire':'pan'):gripHit&&node?'resize':node?'move':mouse||e.shiftKey?'box':b.view.three?'rotate':'pan'
- gesture={type,start:p,view:{...b.view},cam:cameraForView(),node,shift:e.shiftKey,points:[p],moved:false,id:e.pointerId,field:e.target.closest('[data-write]')?.dataset.write,wire:e.target.closest('[data-wire]')?.dataset.wire,aux:e.button!==0||orbitMouse,initial:e.shiftKey?[...selected]:[]}
+ const type=e.button===1||heldSpace?'pan':orbitMouse?'rotate':mode==='pen'?'draw':mode==='follow'?'pan':mode==='connect'?(node?'wire':'pan'):gripHit&&node?'resize':node?'move':mouse||e.shiftKey?'box':b.view.three?'rotate':'pan'
+ gesture={type,folded:!!e.target.closest('.textFold'),
+   childId:e.target.closest('.boxItem')?.querySelector('.boxToggle')?.dataset.id,start:p,view:{...b.view},cam:cameraForView(),node,shift:e.shiftKey,points:[p],moved:false,id:e.pointerId,field:e.target.closest('[data-write]')?.dataset.write,wire:e.target.closest('[data-wire]')?.dataset.wire,aux:e.button!==0||orbitMouse,initial:e.shiftKey?[...selected]:[]}
  if(type==='resize'){initResize(gesture);e.preventDefault();return}
  if(type==='draw'){beginStroke(gesture);e.preventDefault();return}
  if(!mouse&&!node&&mode==='select'){
    const g=gesture
-   holdTimer=setTimeout(()=>{if(g===gesture&&!g.moved&&pointers.size===1){g.type='box';g.boxHold=true;noMenuBefore=Date.now()+650;toast('拖动框选卡片')}},460)
+   holdTimer=setTimeout(()=>{if(g===gesture&&!g.moved&&pointers.size===1){g.type='box';g.boxHold=true;noMenuBefore=Date.now()+650;toast('松开打开菜单，拖动框选卡片')}},460)
  }
  if(type==='move'){
    const content=e.target.closest('.cardContent')
@@ -728,6 +893,10 @@ function startContact(e){
    }
    const ids=selected.has(node.id)?selected:new Set([node.id])
    gesture.moving=b.items.filter(n=>ids.has(n.id)||ids.has(n.parent)).map(n=>({n,x:n.x,y:n.y,shift:n.shift||0}))
+   if(b.view.three)for(const item of gesture.moving){
+     const host=inkHost(item.n)
+     if(host&&!gesture.moving.some(t=>t.n===host))item.inkPlane=hostPlane(host,gesture.cam)
+   }
    gesture.d=positions.get(node.id)?.d||0
    gesture.grab=!!e.target.closest('.dragTag,.caption i,.moveInk,.textInk i')
    if(!mouse)gesture.touch=true
@@ -743,16 +912,18 @@ function moveContact(e){
  if(g.type==='pinch'){
    if(pointers.size<2)return
    const pinch=pinching()
-   v.s=clamp(g.startScale*pinch.d/g.pinch.d,.06,3)
-   const world=cameraForView().atDepth(pinch.x,pinch.y)
-   translateView(v,v,g.anchor,world);layout();return
+   setViewScale(g.startScale*pinch.d/g.pinch.d,pinch.x,pinch.y,g.anchor,g.startScale,g.minimum)
+   requestLayout();return
  }
  if(g.id!==e.pointerId)return
- if(!g.moved&&distance(p,g.start)<(g.type==='draw'?1:e.pointerType==='touch'?6:3))return
+ if(!g.moved&&distance(p,g.start)<(g.type==='draw'||g.type==='resize'?1:e.pointerType==='touch'?6:3))return
+ if(g.type==='port'){g.moved=true;updatePort(g,p);return}
  if(!g.moved){
    if(g.horizontal&&Math.abs(p.x-g.start.x)>Math.abs(p.y-g.start.y))g.type='scrollTable'
    else if(g.scroll&&Math.abs(p.y-g.start.y)>Math.abs(p.x-g.start.x))g.type='scrollCard'
-   cancelHold();if(g.type==='move'||g.type==='resize')remember()
+   cancelHold()
+   if(g.type==='resize')beginEdgeCheck(g)
+   if(g.type==='move')remember()
    g.moved=true
    if(g.type==='move'){if(!selected.has(g.node.id))pickCard(g.node);elements.get(g.node.id)?.classList.add('moving')}
    if(['move','pan','rotate'].includes(g.type))stage.classList.add('grab')
@@ -765,7 +936,7 @@ function moveContact(e){
  if(g.type==='rotate'){
    v.yaw=wrap(g.view.yaw+(p.x-g.start.x)*Math.PI*2/Math.max(320,stage.clientWidth*.92))
    v.pitch=wrap(g.view.pitch-(p.y-g.start.y)*Math.PI*1.5/Math.max(280,stage.clientHeight))
-   layout()
+   requestLayout()
  }
  if(g.type==='draw')extendStroke(g,p)
  if(g.type==='resize')growCard(g,p)
@@ -775,7 +946,7 @@ function moveContact(e){
    selected=new Set(g.initial)
    for(const [id,t] of positions){
      const xs=t.corners.map(c=>c.x),ys=t.corners.map(c=>c.y)
-     if(t.d<cameraNow.focal*.9&&Math.min(...xs)<=x+w&&Math.max(...xs)>=x&&Math.min(...ys)<=y+h&&Math.max(...ys)>=y)selected.add(id)
+     if(!t.inkAway&&t.d<cameraNow.focal*.9&&Math.min(...xs)<=x+w&&Math.max(...xs)>=x&&Math.min(...ys)<=y+h&&Math.max(...ys)>=y)selected.add(id)
    }
    highlight()
  }
@@ -787,9 +958,13 @@ function endPointer(e){
  if(!pointers.has(e.pointerId))return
  pointers.delete(e.pointerId)
  if(!g)return
- gesture=null;stage.classList.remove('grab','sizing');$('#stroke').innerHTML='';$('#marquee').hidden=true
+ if(pendingLayout)layout()
+ gesture=null
+ if(b.view.three&&(g.type==='rotate'||g.type==='pan'||g.type==='pinch'))requestLayout()
+ stage.classList.remove('grab','sizing');$('#stroke').innerHTML='';$('#marquee').hidden=true
  if(rightOrbit){rightOrbit=false;noMenuBefore=Date.now()+220}
  clearHover();if(g.node)elements.get(g.node.id)?.classList.remove('moving')
+ if(g.type==='port'){if(e.type==='pointercancel')clearPort();else finishPort(g,localPoint(e));return}
  if(e.type==='pointercancel'||g.type==='pinch'){
    const card=g.node&&elements.get(g.node.id);if(card)delete card.dataset.measure
    save();return
@@ -805,12 +980,14 @@ function endPointer(e){
    if(g.type==='move'){
      if(dropInGoal(g,p)||dropInBox(g,p))return
      snapCard(g.node,g.moving.map(t=>t.n))
+     for(const t of g.moving)if(t.n.inkOwner&&!g.moving.some(z=>z.n.id===t.n.inkOwner))adjustInk(t.n)
      for(const t of g.moving)if(!g.moving.some(z=>z.n.id===t.n.parent))attachToGroup(t.n)
      if(panel==='edit')renderPanel(true)
    }
    if(g.type==='box'){closePanel();toolsState();highlight()}
    layout();save();return
  }
+ if(mode==='follow'&&g.type==='pan'){pickFollowTarget(p);return}
  if(mode==='connect'&&g.type==='pan'){changeMode('select');return}
  if(g.type==='wire'){
    if(n&&source&&source!==n.id)connect(source,n.id)
@@ -818,7 +995,11 @@ function endPointer(e){
    else toast('请选择另一张卡片')
    return
  }
- if(heldSpace||g.boxHold)return
+ if(g.boxHold){
+   noMenuBefore=Date.now()+450;eatRelease=true
+   boardMenu(e.clientX,e.clientY);pauseClick();return
+ }
+ if(heldSpace)return
  if(n){
    if(g.shift){
      if(active)selected.add(active)
@@ -842,8 +1023,7 @@ stage.addEventListener('wheel',e=>{
  if(scroll&&scroll.scrollHeight>scroll.clientHeight+1&&!e.ctrlKey&&!e.metaKey&&mode==='select'){
    e.preventDefault();scroll.scrollTop+=e.deltaY;return
  }
- e.preventDefault();const p=localPoint(e)
- zoomTo(b.view.s*Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-180,180)*.0018),p.x,p.y)
+ e.preventDefault();queueWheel(e)
 },{passive:false})
 function pasted(text,loc){
  text=text.trim();if(!text)return
@@ -863,7 +1043,8 @@ document.addEventListener('paste',e=>{
 document.addEventListener('keydown',e=>{
  if(e.isComposing||modal.open||!ready)return
  const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey
- if(key==='escape'){menu.hidden=true;changeMode('select');return}
+ if(key==='escape'){if(gesture?.type==='port'){abortPort();pauseClick();return}menu.hidden=true;changeMode('select');return}
+ if((key==='enter'||key===' ')&&e.target.dataset.port){e.preventDefault();portMenu(here(e.target.dataset.port));return}
  if(e.target.closest('input,textarea,select,[contenteditable]')){
    if(key==='enter'&&e.target.tagName==='INPUT'&&drawer.contains(e.target)){
      e.preventDefault()
@@ -888,10 +1069,10 @@ document.addEventListener('keydown',e=>{
  if(!mod&&key==='p')changeMode(mode==='pen'?'select':'pen')
 })
 window.addEventListener('keyup',e=>{if(e.key===' '&&heldSpace){heldSpace=false;toolsState()}})
-window.addEventListener('blur',()=>{heldSpace=false;rightOrbit=false;pointers.clear();gesture=null;stage.classList.remove('sizing','grab');$('#marquee').hidden=true;$('#stroke').innerHTML='';if(ready)toolsState()})
+window.addEventListener('blur',()=>{heldSpace=false;rightOrbit=false;pointers.clear();gesture=null;if(ready)requestLayout();stage.classList.remove('sizing','grab');$('#marquee').hidden=true;$('#stroke').innerHTML='';if(ready)toolsState()})
 window.addEventListener('resize',()=>{menu.hidden=true;if(ready)toolsState()})
 new ResizeObserver(()=>layout()).observe(stage)
-attachControls();bindWorkspace();setupControls();setupDockGuard();initInputTools();setupSphere();setupConditions();load()
+attachControls();setupMemo();bindWorkspace();setupControls();setupDockGuard();initInputTools();setupSphere();setupConditions();load()
 
 function refreshEdit(selector=''){
  renderCards();renderPanel(true);save()
@@ -930,5 +1111,5 @@ function depthLayout(){
    x+=w+118
  }
  Object.assign(b.view,{three:true,pitch:.28,yaw:-.46})
- toolsState();fit();toast('已按目标关联分层，可撤销')
+ renderCards();toolsState();fit();toast('已按目标关联分层，可撤销')
 }

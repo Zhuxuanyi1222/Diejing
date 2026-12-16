@@ -96,9 +96,9 @@ function conditionPosition(goal,card,point){
    for(const n of b.items){
      if(n===goal||n===card||!visibleItem(n)||n.type==='group')continue
      const p=positions.get(n.id)||cam.project(n.x,n.y,depth(n))
-     const w=(n.size?.w||elements.get(n.id)?.offsetWidth||280)*p.s/2
+     const w=(elements.get(n.id)?.offsetWidth||shownSize(n)?.w||280)*p.s/2
      if(Math.abs(x-p.x)>=w+halfW+gap)continue
-     const h=(n.size?.h||elements.get(n.id)?.offsetHeight||Math.max(180,95+44*n.rows.length))*p.s/2
+     const h=(elements.get(n.id)?.offsetHeight||shownSize(n)?.h||Math.max(180,95+44*n.rows.length))*p.s/2
      occupied.push([p.y-h-halfH-gap,p.y+h+halfH+gap])
    }
    for(const [lo,hi] of occupied.sort((a,b)=>a[0]-b[0])){
@@ -213,7 +213,7 @@ function conditionRow(p,i,n,bodyHtml){
  // A one-task card remains checkable inside its goal. Its label still opens
  // the original list, so editing or adding another task keeps the same id.
  if(p.ref?.type==='list'&&p.r.cardId===p.ref.id&&p.ref.rows.length===1){
-   const list=p.ref,key=esc(list.id),label=list.title.trim()||list.rows[0].label.trim()||'待办事项'
+   const list=p.ref,key=esc(list.id),label=longTextCount(list.title)||longTextCount(list.rows[0].label)?surfaceTitle(list):list.title.trim()||list.rows[0].label.trim()||'待办事项'
    bodyHtml=`<div class="task ${p.complete?'finished':''}">${checkbox(p.complete,`data-id="${key}" data-index="0"`)}<button class="followRef ellipsis" data-a="follow" data-id="${key}" title="打开待办事项">${esc(label)}</button></div>`
  }
  const handle=btn('conditionOrder','sixDots',title,'conditionHandle',attrs)

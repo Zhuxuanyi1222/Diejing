@@ -3,7 +3,7 @@
 let pendingBox=null
 const cellLabel=(n,i,j)=>n.type==='table'?`第 ${i+1} 行第 ${j+1} 列`:`第 ${i+1} 项${j?'数值':'名称'}`
 function insertItems(){
- return [...new Set([...insertOverflow(),'bars','pie','table','progress','module'])].map(t=>item(t,t,names[t])).join('')+divider+item('link','link','链接')+item('group','group','分组')+item('file','file','添加文件')
+ return [...new Set([...insertOverflow(),'table','progress','module'])].map(t=>item(t,t,names[t])).join('')+divider+item('link','link','链接')+item('group','group','分组')+item('file','file','添加文件')
 }
 function isPlot(n){return n?.type==='bars'||n?.type==='pie'}
 function chartSource(n,i){
@@ -21,7 +21,7 @@ function chartRows(n){
  })
 }
 function chartMenu(n){
- if(n.type==='progress')return item('chartsForMeter','bars','关联图表',`data-id="${n.id}"`)
+ if(n.type==='progress'&&b.items.some(isPlot))return item('chartsForMeter','bars','关联图表',`data-id="${n.id}"`)
  if(isPlot(n))return item('chooseChartRow','progress','关联进度条',`data-id="${n.id}"`)
  return ''
 }
@@ -37,12 +37,11 @@ function showChartList(anchor,title,html){
 function chartsForMeter(source){
  const choices=b.items.filter(isPlot)
  const id=`data-source="${source.id}"`
- const create=t=>item('newMeterChart',t,'新建'+names[t],`${id} data-type="${t}"`)
  const list=choices.map(n=>{
    const linked=n.chartLinks?.includes(source.id)
    return item('chooseChartRow',n.type,`<span class="ellipsis">${esc(titleOf(n))}</span>${linked?'<small>已关联</small>':''}`,`data-id="${n.id}" ${id}`)
  }).join('')
- showChartList(source,'关联图表',create('bars')+create('pie')+(list?divider+list:''))
+ showChartList(source,'关联图表',list)
 }
 function chooseChartRow(n,source){
  const rows=chartRows(n)
@@ -86,14 +85,11 @@ function chartLinkAction(act,d,n){
    renderCards();save();toast(act==='disconnectMeter'?'已解除关联，保留当前数值':'图表将随进度更新')
    return true
  }
- case 'newMeterChart':case 'newRowMeter':{
+ case 'newRowMeter':{
    if(act==='newRowMeter'&&i>=5000){toast('超出表格容量');return true}
    endTyping();remember()
    let created
-   if(act==='newMeterChart'){
-     created=spawn(d.type,null)
-     setChartSource(created,0,source)
-   }else{
+   {
      const row=chartRows(n)[i]||['','']
      created=spawn('progress',null,{title:row[0],progress:clamp(+row[1]||0,0,100)})
      setChartSource(n,i,created)
@@ -106,8 +102,8 @@ function chartLinkAction(act,d,n){
 }
 function cellHtml(n,i,j){
  const val=n.cells[i][j],table=n.type==='table',source=chartSource(n,i)
- if(j===1&&source)return `<button class="boundValue" data-a="rowSources" data-id="${n.id}" data-index="${i}" title="${esc(titleOf(source))}" aria-label="更改第 ${i+1} 项的进度关联">${ratioStr(chartValue(source)/100)}</button>`
- return writable(`cell-${i}-${j}`,val,table?i?'填写':'列名':j?'数值':source?titleOf(source):'名称','cell')
+ if(j===1&&source)return `<button class="boundValue" data-a="rowSources" data-id="${n.id}" data-index="${i}" title="${esc(surfaceTitle(source))}" aria-label="更改第 ${i+1} 项的进度关联">${ratioStr(chartValue(source)/100)}</button>`
+ return writable(`cell-${i}-${j}`,val,table?i?'填写':'列名':j?'数值':source?surfaceTitle(source):'名称','cell')
 }
 function plot(n){
  const rows=chartRows(n),solo=rows.length===1&&!!chartSource(n,0)
@@ -241,13 +237,15 @@ function adjustData(n,act,i){
  renderCards();toolsState();save()
 }
 function previewInBox(c){
+ const count=longTextCount(c.text)||largeBlockCount(c)||longTextCount(c.url)||longTextCount(c.filename)
+ if(count&&c.type!=='image')return foldedText(count)
  const t=c.type,h=['plain','note','pen'].includes(t)?esc(c.text||''):''
- if(t==='image')return `<img class="boxPic" src="${c.data}" alt="${esc(titleOf(c))}" draggable="false">`
+ if(t==='image')return `<img class="boxPic" src="${c.data}" alt="${esc(surfaceTitle(c))}" draggable="false">`
  if(t==='table')return '<table>'+c.cells.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</table>'
  if(c.cells)return `<div data-preview-chart="${c.id}">${chartPreview(c)}</div>`
  if(t==='list'||t==='goal'){
    const m=metrics(b,c)
-   return (t==='goal'?donut(m):progress(m))+m.parts.map(p=>`<div>${p.complete?'✓':'○'} ${esc(p.label)} · ${esc(gapLabel(p))}</div>`).join('')
+   return (t==='goal'?donut(m):progress(m))+m.parts.map(p=>`<div>${p.complete?'✓':'○'} ${esc(p.ref?surfaceTitle(p.ref):p.label)} · ${esc(gapLabel(p))}</div>`).join('')
  }
  if(t==='progress')return progress({value:chartValue(c)/100})+ratioStr(chartValue(c)/100)
  if(t==='pen'&&c.kind!=='text')return '<div class="miniInk">'+penBody(c).split('<i class="moveInk"')[0]+'</div>'
@@ -257,7 +255,7 @@ function boxBody(n){
  const children=b.items.filter(c=>c.box===n.id)
  const id=`data-id="${n.id}"`
  const list=n.folded?'':children.map(c=>{
-   const cid=`data-id="${c.id}"`,open=!!c.openInBox,image=c.type==='image',label=titleOf(c)
+   const cid=`data-id="${c.id}"`,open=!!c.openInBox,image=c.type==='image',label=surfaceTitle(c)
    const thumb=image&&!open?`<img class="boxThumb" src="${c.data}" alt="" draggable="false">`:ic(c.type,17)
    const name=image&&!prefs().imageNames?'图片':label
    const preview=open?`<div class="boxPreview${image?' photoPreview':''}">${previewInBox(c)}</div>`:''
@@ -293,7 +291,7 @@ function hoverBox(g,p){
  clearHover();if(target)elements.get(target.id).classList.add('dropReady')
 }
 function rememberBox(list,n){
- endTyping();for(const c of list){c.box=n.id;c.parent=null}
+ endTyping();for(const c of list){if(c.inkOwner)attachInk(c,null);c.box=n.id;c.parent=null}
  n.folded=false;changeMode('select');renderCards();pickCard(n);save();toast('已收纳 '+list.length+' 项')
 }
 function dropInBox(g,p){

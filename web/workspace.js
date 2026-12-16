@@ -15,7 +15,8 @@ function boardMenu(x,y){
  menuPosition=localPoint({clientX:x,clientY:y})
  menuCard='board';clickedMenu='';menu.className='float context'
  menu.innerHTML=`<div class="menuTitle">${ic('plane',18)}画布${btn('dismiss','close','关闭菜单')}</div>`+
- item('fromHere','plain','添加文本','data-type="plain"')+item('fromHere','image','导入图片','data-type="image"','accentAction')+item('fromHere','note','添加笔记','data-type="note"')+item('fromHere','goal','新建目标','data-type="goal"')+item('annotate','pen','自由批注')+divider+insertItems()+item('fit','fit','适应画布')
+ item('arrange','arr','一键整理','title="整理整张画布"')+item('fit','fit','适应画布')+divider+
+ item('fromHere','plain','添加文本','data-type="plain"')+item('fromHere','image','导入图片','data-type="image"','accentAction')+item('fromHere','note','添加笔记','data-type="note"')+item('fromHere','goal','新建目标','data-type="goal"')+item('annotate','pen','自由批注')+divider+insertItems()
  menu.hidden=false;positionMenu(x,y)
 }
 function resetFloat(){
@@ -103,11 +104,13 @@ function revealNew(n){
 }
 const grip=`<span class="resizeGrip" title="拖动调整卡片尺寸，双击恢复" aria-label="调整卡片尺寸"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 13 13 3M9 13l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>`
 function writable(k,v,hint,cls=''){
+ const count=longTextCount(v)
+ if(count)return foldedText(count)
  return `<span class="write ${cls}" data-write="${k}" data-hint="${esc(hint)}" title="先选中卡片，再点击编辑">${esc(v)}</span>`
 }
 function rowHtml(p,i,n){
  const r=p.r,kind=r.kind
- const label=kind==='ref'?`<button class="followRef ellipsis" data-a="follow" data-id="${r.ref||n.id}">${esc(p.label)}</button>`:writable('label-'+i,r.label,n.type==='goal'?'输入必要条件':'输入清单项')
+ const label=kind==='ref'?`<button class="followRef ellipsis" data-a="follow" data-id="${r.ref||n.id}">${esc(p.ref?surfaceTitle(p.ref):p.label)}</button>`:writable('label-'+i,r.label,n.type==='goal'?'输入必要条件':'输入清单项')
  const content=`<div class="task ${p.complete?'finished':''}">${kind==='check'?checkbox(p.complete,`data-id="${n.id}" data-index="${i}"`):ic(kind==='ref'?'link':'target',17)}${label}${kind!=='check'?`<span class="badge">${esc(gapLabel(p))}</span>`:''}</div>`+
  (kind==='number'?`<div class="inlineNumber">${writable('now-'+i,fmt(r.now).replaceAll(',',''),'当前值')}<i>/</i>${writable('total-'+i,fmt(r.total).replaceAll(',',''),'目标值')}${writable('unit-'+i,r.unit,'单位')}</div>${fixedMeter(p,i)}`:'')
  return conditionRow(p,i,n,content)
@@ -119,21 +122,23 @@ function cardBody(n,memo){
  if(t==='plain')return `<div class="cardContent"><div class="inside"><i class="dragTag" aria-label="拖动卡片">${ic('sixDots',17)}</i>${writable('text',n.text,'输入文字','bodyText')}</div></div>`+grip
  let body=`<div class="ctitle"><i class="dragTag" title="拖动卡片" aria-label="拖动卡片">${ic('sixDots',18)}</i>${ic(t,18)}${title}</div>`
  if(t==='progress')body+=progressControl(n,-1,n.progress||0)
- if(n.cells)body+=dataBody(n)
+ const block=largeBlockCount(n)
+ if(n.cells)body+=block?foldedText(block):dataBody(n)
  if(t==='module')body+=boxBody(n)
  if(t==='goal'||t==='list'){
    const m=metrics(b,n,memo)
    body+=t==='goal'?donut(m)+goalControls(n,m):m.parts.length?`<div class="spread block"><span class="tiny">${m.count} / ${m.parts.length} 项已完成</span><b class="tiny">${ratioStr(m.value)}</b></div>`+progress(m):''
-   body+=`<div class="rows">${m.parts.map((p,i)=>rowHtml(p,i,n)).join('')}</div>`+
+   if(block)body+=foldedText(block)
+   else body+=`<div class="rows">${m.parts.map((p,i)=>rowHtml(p,i,n)).join('')}</div>`+
    `<div class="miniActions">${action('newTask','plus',t==='goal'?'添加必要条件':'添加清单项','textbtn',`data-id="${n.id}"`)}${t==='goal'?conditionTools(n)+btn('details','tune','条件设置','iconbtn',`data-id="${n.id}"`):''}</div>`
  }
  if(t==='link'){
-   const url=urlOf(n.url)
+   const url=longTextCount(n.url)?'':urlOf(n.url)
    body+=`<div class="quickLink">${writable('url',n.url,'输入网址')}${url?`<a href="${esc(url)}" aria-label="打开链接" target="_blank" rel="noopener noreferrer">${ic('link',16)}</a>`:''}</div>`
  }
  if(t==='file')body+=action('download','export','下载文件','textbtn',`data-id="${n.id}"`)
  if(t==='note')body+=writable('text',n.text,'点击输入正文','bodyText')
- const pic=t==='image'?`<img draggable="false" class="pic" src="${n.data}" alt="${esc(titleOf(n))}">`:''
+ const pic=t==='image'?`<img draggable="false" class="pic" decoding="async" alt="${esc(surfaceTitle(n))}">`:''
  if(t==='image'&&!prefs().imageNames)return `<div class="cardContent">${pic}</div><i class="dragTag imageDrag" aria-label="拖动卡片">${ic('sixDots',18)}</i>`+grip
  return `<div class="cardContent">${pic}<div class="inside">${body}</div></div>`+grip
 }
@@ -153,6 +158,9 @@ function editHere(n,slot,e){
  endTyping()
  if(!selected.has(n.id))pickCard(n)
  const card=elements.get(n.id)
+ if(b.view.three&&card.querySelector('.textFold')&&!card.querySelector(`[data-write="${slot}"]`)){
+   openFullCard(n);e=null
+ }
  const el=card.querySelector(`[data-write="${slot}"]`)
  if(!el)return
  const [field,idx,col]=slot.split('-'),cell=field==='cell',key=cell?+col:field,obj=cell?n.cells[+idx]:idx===undefined?n:n.rows[+idx],numeric=['now','total'].includes(key),chartVal=cell&&n.type!=='table'&&key===1
@@ -169,11 +177,26 @@ function editHere(n,slot,e){
  const sel=window.getSelection(),range=document.createRange()
  let at=null
  if(e&&document.caretRangeFromPoint)at=document.caretRangeFromPoint(e.clientX,e.clientY)
- if(at&&el.contains(at.startContainer)){range.setStart(at.startContainer,at.startOffset);range.collapse(true)}
- else{range.selectNodeContents(el);if(!numeric)range.collapse(false)}
+ const hit=!!at&&el.contains(at.startContainer)
+ if(hit){range.setStart(at.startContainer,at.startOffset);range.collapse(true)}
+ else{
+   range.selectNodeContents(el)
+   // A point outside the clipped text must not send the caret thousands of
+   // lines away. Menu/keyboard entry still edits at the end of the field.
+   if(!numeric)range.collapse(!!e&&el.offsetHeight>card.offsetHeight)
+ }
  sel.removeAllRanges();sel.addRange(range)
  const scroll=card.querySelector('.cardContent')
- if(scroll){const y=el.getBoundingClientRect(),c=scroll.getBoundingClientRect();if(y.bottom>c.bottom)scroll.scrollTop+=(y.bottom-c.bottom+8)/b.view.s;else if(y.top<c.top)scroll.scrollTop-=(c.top-y.top+8)/b.view.s}
+ if(scroll){
+   // Scroll to the insertion point, never the end of a long paragraph.
+   if(!hit&&!e&&key==='text'&&el.offsetHeight>scroll.clientHeight)scroll.scrollTop=scroll.scrollHeight
+   const y=range.getBoundingClientRect(),c=scroll.getBoundingClientRect()
+   const zoom=Math.max(.06,positions.get(n.id)?.s||1)
+   if(y.height&&y.top>c.top-c.height&&y.bottom<c.bottom+c.height){
+     if(y.bottom>c.bottom)scroll.scrollTop+=(y.bottom-c.bottom+4)/zoom
+     else if(y.top<c.top)scroll.scrollTop-=(c.top-y.top+4)/zoom
+   }
+ }
  if(cell){
    const container=el.closest('.dataScroll'),cellRect=el.getBoundingClientRect(),viewport=container.getBoundingClientRect(),zoom=Math.max(.06,positions.get(n.id)?.s||1)
    if(cellRect.right>viewport.right-5)container.scrollLeft+=(cellRect.right-viewport.right+6)/zoom
@@ -181,8 +204,8 @@ function editHere(n,slot,e){
  }
  el.oninput=()=>{
    if(!editor||el!==editor.el)return
-   let value=el.innerText.replace(/\r/g,'')
-   if(el.innerHTML==='<br>')value=''
+   let value=(el.childElementCount===0?el.textContent:el.innerText).replace(/\r/g,'')
+   if(el.childNodes.length===1&&el.firstChild.nodeName==='BR')value=''
    if(key!=='text')value=value.replace(/\n/g,' ')
    remember(el)
    obj[key]=numeric?num(value):value
@@ -197,8 +220,8 @@ function editHere(n,slot,e){
      if(bar)bar.outerHTML=fixedMeter(m.parts[+idx],+idx)
      syncConditions()
    }
-   const picked=$('#selection .picked .ellipsis');if(picked)picked.textContent=titleOf(n)
-   layout();save()
+   const picked=$('#selection .picked .ellipsis');if(picked)picked.textContent=surfaceTitle(n)
+   requestLayout();deferSave()
  }
  el.onpaste=ev=>{
    if(ev.clipboardData.files.length){ev.preventDefault();ev.stopPropagation();const fs=[...ev.clipboardData.files];finishInline();addFiles(fs);return}
@@ -236,8 +259,8 @@ function finishInline(revert=false){
  el.removeAttribute('contenteditable');el.removeAttribute('role');el.removeAttribute('aria-label')
  el.textContent=String(obj[key]??'')
  document.body.classList.remove('writing');$('#finishText').hidden=true
- card.classList.remove('typing');lastField=null;card.ariaLabel=titleOf(n)
- const picked=$('#selection .picked .ellipsis');if(picked)picked.textContent=titleOf(n)
+ card.classList.remove('typing');lastField=null;card.ariaLabel=card._faceTitle=surfaceTitle(n)
+ const picked=$('#selection .picked .ellipsis');if(picked)picked.textContent=surfaceTitle(n)
  layout();save()
  // Let the pointer finish its click before refreshing linked content.
  const refresh=()=>{
@@ -256,7 +279,7 @@ function planeAt(cam,center,s,w,h){
  function offset(u,v){return {x:X.x*u+Y.x*v,y:X.y*u+Y.y*v,z:X.z*u+Y.z*v}}
  function screen(u,v){
    const d=offset(u-w/2,v-h/2),z=center.d+d.z,k=cam.focal/Math.max(1,cam.focal-z)
-   return {x:cam.cx+(center.dx+d.x)*k,y:cam.cy+(center.dy+d.y)*k,d:z,s:k*s}
+   return {x:cam.cx+(center.dx+d.x)*k,y:cam.cy+(center.dy+d.y)*k,dx:center.dx+d.x,dy:center.dy+d.y,d:z,s:k*s}
  }
  function local(p){
    const k=(p.x-cam.cx)/cam.focal,l=(p.y-cam.cy)/cam.focal
@@ -274,9 +297,12 @@ function planeAt(cam,center,s,w,h){
 }
 function planeFor(n,cam=cameraNow){
  const el=elements.get(n.id)
- const p=positions.get(n.id),face=p.back?cam.opposite():cam
- const plane=planeAt(flatCard(n)?{...cam,tiltX:0,tiltY:0}:face,p.surface||p,b.view.s,el.offsetWidth,el.offsetHeight)
- if(p.back){
+ const p=positions.get(n.id),face=p.back||p.inkBack?cam.opposite():cam
+ const plane=planeAt(freeInk(n)?{...cam,tiltX:0,tiltY:0}:face,p.surface||p,b.view.s,el.offsetWidth,el.offsetHeight)
+ if(n.inkOwner){
+   const x=n.x,y=n.y,z=depth(n)
+   plane.moved=(dw,dh)=>({x:x+dw/2,y:y+dh/2,z})
+ }else if(p.back){
    const moved=plane.moved
    plane.moved=(dw,dh)=>{const mid=moved(dw,dh);mid.z+=p.inset;return mid}
  }
@@ -286,24 +312,63 @@ let lastGrip=null
 function initResize(g){
  const n=g.node
  g.plane=planeFor(n,g.cam);g.at=g.plane.local(g.start)
+ g.w=g.plane.w;g.h=g.plane.h
+ g.startCard={...n}
+ g.limit=prefs().cardLimit
+ // The unit is locked for this drag even if the camera has to move at an edge.
+ g.unit=prefs().stepResize?Math.min(g.limit,prefs().resizeStep):1
  if(panel)closePanel()
  selected=new Set([n.id]);toolsState();highlight()
  stage.classList.add('sizing')
 }
+// Keep an untouched axis and the starting size exact. At a step boundary a
+// small dead band prevents alternating sizes under a resting finger.
+function snappedSide(start,delta,last,min,g){
+ const {unit,limit}=g
+ if(Math.abs(delta)<.5)return Math.min(start,limit)
+ if(unit===1)return clamp(Math.round(start+delta),min,limit)
+ if(Math.abs(delta)<unit*.5&&start+delta>min&&start+delta<limit)return Math.min(start,limit)
+ const raw=start+delta
+ if(raw<=min)return min
+ if(raw>=limit)return limit
+ if(Math.abs(raw-last)<unit*.56)return last
+ return clamp(Math.round(raw/unit)*unit,min,limit)
+}
 function growCard(g,p){
  const n=g.node,origin=g.plane,q=origin.local(p),el=elements.get(n.id)
- const w=clamp(Math.round(origin.w+q.x-g.at.x),n.type==='pen'?36:n.cells?220:n.type==='goal'?220:144,6000)
- const h=clamp(Math.round(origin.h+q.y-g.at.y),n.type==='pen'?25:n.type==='image'?140:n.type==='goal'?108:62,6000)
+ const w=snappedSide(origin.w,q.x-g.at.x,g.w,n.type==='pen'?36:n.cells||n.type==='goal'?220:144,g)
+ const h=snappedSide(origin.h,q.y-g.at.y,g.h,n.type==='pen'?25:n.type==='image'?140:n.type==='goal'?108:62,g)
+ const measure=w+' × '+h+(w===g.limit||h===g.limit?' · 上限':'')
+ if(el.dataset.measure!==measure)el.dataset.measure=measure
+ if(w===g.w&&h===g.h)return
+ if(!g.changed){
+   g.historyBefore={undo:undoStack.slice(),redo:redoStack}
+   remember();g.changed=true
+   g.entry=undoStack[undoStack.length-1]
+ }
+ g.w=w;g.h=h
  const mid=origin.moved(w-origin.w,h-origin.h)
  n.x=bound(mid.x);n.y=bound(mid.y)
  if(b.view.three&&b.view.gap>0&&!n.parent)n.shift=clamp(mid.z/b.view.gap-n.z,-50,50)
- if(n.type==='group'||n.type==='pen'){n.w=w;n.h=h;n.autoText=false}
- else{n.size={w,h};el.classList.add('sized');el.classList.toggle('memoTiny',h<122)}
+ if(n.type==='group'||n.type==='pen'){
+   n.w=w;n.h=h;n.autoText=false;n.manualSize=true
+ }else{
+   n.size={w,h};el.classList.add('sized');el.classList.toggle('memoTiny',h<122)
+ }
  el.style.width=w+'px';el.style.height=h+'px'
- el.dataset.measure=w+' × '+h;layout()
+ adjustInk(n);g.reframe=true;requestLayout()
 }
 function endResize(g){
  const n=g.node,now=performance.now()
+ if(g.changed&&g.w===g.plane.w&&g.h===g.plane.h){
+   // Reversing all steps also restores automatic sizing.
+   for(const k of ['size','shift','manualSize','autoText'])if(!(k in g.startCard))delete n[k]
+   Object.assign(n,g.startCard)
+   if(undoStack[undoStack.length-1]===g.entry){
+     undoStack=g.historyBefore.undo;redoStack=g.historyBefore.redo
+   }
+   Object.assign(b.view,canvasFrame(g.view));controls();renderCards()
+ }
  if(!g.moved&&lastGrip?.id===n.id&&now-lastGrip.time<350&&n.type!=='group'&&n.type!=='pen'){
    remember();delete n.size;renderCards();lastGrip=null
  }else lastGrip=g.moved?null:{id:n.id,time:now}

@@ -54,7 +54,7 @@ main{display:flex;height:calc(100% - var(--header));isolation:isolate}
 #stage.draw,#stage.draw .card{cursor:crosshair}
 #grid,#cards,#wires,#stroke{pointer-events:none}
 #marquee{position:absolute;border:1px solid var(--ink);background:#8963ff18;border-radius:4px;pointer-events:none}
-#stroke,#marquee{z-index:100001}
+#stroke,#marquee{z-index:4000000}
 #welcome{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;width:100%;padding:0 12px}
 #welcome .art{width:clamp(230px,32vh,302px);margin:0 auto 12px}
 .art img{display:block;width:100%;transition:transform .3s}
@@ -371,12 +371,10 @@ main{position:relative}
 #stage.draw .wireHit,#stage.hand .wireHit{pointer-events:none}
 #stage.draw .card:not(.group):not(.pen):hover{outline:2px dashed var(--ink);outline-offset:3px}
 #stage.draw .card :is(button,a){pointer-events:none}
-#orbitHud{top:18px;left:24px;padding:5px 11px 5px 5px;border-radius:12px}
-#orbitHud .split{margin:0 4px;height:17px}
-#orbitHud button{height:34px;color:var(--dark);width:75px;gap:5px;font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums}
-#orbitHud input{width:94px}
+
+
 #orbitHud button svg{fill:currentColor}
-#angle{touch-action:pan-y}
+
 .spatial .art img{transition:none}
 body.detailSheet{--sheetH:min(60%,530px)}
 body.lineSheet{--sheetH:min(58%,352px)}
@@ -427,7 +425,6 @@ body.lineSheet .edgeBadge{font-size:.75rem;font-weight:500;background:var(--soft
  body:is(.detailSheet,.lineSheet) #drawer{animation:revealSheet .18s ease-out}
 }
 @media(max-width:880px){
- #orbitHud{top:77px;left:50%;transform:translateX(-50%)}
  .spatial #history,.spatial #viewtools{top:18px}
  #selection .picked{max-width:100px}
  .spatial #welcome{top:50%}
@@ -437,8 +434,6 @@ body.lineSheet .edgeBadge{font-size:.75rem;font-weight:500;background:var(--soft
  .spatial #history{left:12px;top:77px}
 }
 @media(max-width:700px){
- #orbitHud{top:65px;left:50%;padding:3px 12px 3px 4px;box-shadow:var(--shadow)}
- #orbitHud button{height:30px}
  .spatial #viewtools{top:auto;bottom:calc(var(--bottom) + 78px)}
  .spatial #history{display:none}
  #selection .picked{display:none}
@@ -641,8 +636,8 @@ body{background:var(--surface)}.brand img{width:31px}
 #stage .card.image.sized .pic{height:calc(100% - 94px)}
 #stage .image .cardContent{overflow-anchor:none;scrollbar-width:none}
 #stage .image .cardContent::-webkit-scrollbar{display:none}
-#stage.sizing .card{transition:none!important;animation:none!important;will-change:transform}
-#stage.sizing .cardContent{overflow:hidden}
+#stage.sizing .card{transition:none!important;animation:none!important}
+#stage.sizing .card.chosen .cardContent{overflow:hidden}
 #stage .resizeGrip{background:var(--panel);border-radius:7px}
 #marquee{background:var(--shade)}
 #panelHead,.settingsBody,.prefSlider input,#drawer .tiny,#panelFoot{color:var(--body)}
@@ -699,12 +694,9 @@ body.panel #drawer:has(.settingsBody){height:min(842px,calc(100% - var(--header)
 .penText .write{flex:1}
 #stage.annotating .pen .freeInk polyline,#stage.annotating .pen .textInk{cursor:crosshair}
 #flip{right:22px;top:50%;margin-top:-30px;display:flex;flex-direction:column;gap:3px;min-width:49px;height:59px;border-radius:18px;font-weight:640;font-size:14px}
-.spatial #orbitHud,#orbitHud{left:50%;transform:translateX(-50%);top:18px;width:max-content;max-width:calc(100% - 18px);padding:5px 8px;gap:5px;border-radius:16px;display:flex;align-items:center}
-#orbitHud .compass{color:var(--ink);margin:0 0 0 3px}
-#orbitHud button{width:33px;font-size:13px}
-#orbitHud button[data-a=spin]{width:66px}
-#orbitHud button:not([data-a=spin]) svg{fill:none}
-#orbitHud input{width:116px}
+
+
+
 #orbitHud button.active{background:var(--soft)}
 .spatial #stage{background-image:radial-gradient(ellipse at 52% 32%,var(--panel) 0%,transparent 74%),linear-gradient(180deg,transparent 65%,var(--shade))}
 
@@ -756,7 +748,6 @@ html[data-motion=false] *,html[data-motion=false] *::before,html[data-motion=fal
 @keyframes floatIn{0%{opacity:0;scale:.965;translate:0 7px}100%{opacity:1;scale:1;translate:0 0}}
 @media(min-width:701px) and (max-width:1140px){
  #area.spatial #viewtools,#area.spatial #history{top:18px}
- #area.spatial #orbitHud{top:76px}
 }
 @media(max-width:700px){
  :root{--bottom:calc(12px + env(safe-area-inset-bottom))}
@@ -771,11 +762,9 @@ html[data-motion=false] *,html[data-motion=false] *::before,html[data-motion=fal
  #welcome p{font-size:13px;margin:9px auto 20px;max-width:300px}
  #welcome .actions button{min-width:116px;height:41px;font-size:14px}
  #welcome,.spatial #welcome{top:46%}
- #area.spatial #orbitHud{top:13px;padding:4px 6px;gap:3px}
- #orbitHud .compass{margin:0}
- #orbitHud button{width:28px}
- #orbitHud button[data-a=spin]{width:60px}
- #orbitHud input{width:clamp(47px,19vw,110px)}
+
+
+
  #modebar.brushBar{gap:4px;padding:5px 6px}
  #modebar.brushBar .brushPick{gap:1px}
  #modebar.brushBar .iconbtn{width:30px;height:32px}
@@ -789,7 +778,7 @@ html[data-motion=false] *,html[data-motion=false] *::before,html[data-motion=fal
  .end .iconbtn,.end .overview{width:33px}
  #boardname{max-width:calc(100vw - 196px)}
 }
-@media(max-width:345px){#orbitHud .compass{display:none}#toolbar button{width:12.1vw}}
+@media(max-width:345px){#toolbar button{width:12.1vw}}
 @media(max-height:585px){
  #welcome .art,.spatial #welcome .art{display:none}
  #welcome h1,.spatial #welcome h1{display:block}

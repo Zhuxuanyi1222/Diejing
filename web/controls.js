@@ -14,10 +14,21 @@ const families={
  local:'"Diejing Local",sans-serif'
 }
 const fontNames={sans:'系统黑体',serif:'宋体 / 衬线',rounded:'圆体',mono:'等宽字体',local:'导入的字体'}
-const zones={toolbar:'创作工具栏',history:'撤销与重做',viewtools:'缩放工具',flip:'视图切换',orbitHud:'环绕工具',sphere:'三维球',selection:'卡片操作栏',modebar:'批注工具栏'}
+const zones={toolbar:'创作工具栏',history:'撤销与重做',viewtools:'缩放工具',flip:'视图切换',orbitPod:'三维球与播放',selection:'卡片操作栏',modebar:'批注工具栏',multiTools:'多选操作'}
 const safeColor=v=>/^#[0-9a-f]{6}$/i.test(v)?v:''
 function appearance(p){
- return {imageNames:!!p.imageNames,snap:!!p.snap,contrast:!!p.contrast,cardGlass:!!p.cardGlass,material:p.material==='clear'?'clear':'frost',face:Object.prototype.hasOwnProperty.call(families,p.face)?p.face:'sans',titleColor:safeColor(p.titleColor),textColor:safeColor(p.textColor),
+ // The ball and transport now share the saved sphere location.
+ for(const loc of Object.values(p.positions||{})){
+   if(!loc||typeof loc!=='object')continue
+   if(!loc.orbitPod&&loc.sphere)loc.orbitPod=loc.sphere
+   delete loc.sphere;delete loc.orbitHud
+ }
+ if(p.hidden){
+   if(p.hidden.orbitPod===undefined)p.hidden.orbitPod=!!(p.hidden.sphere&&p.hidden.orbitHud)
+   delete p.hidden.sphere;delete p.hidden.orbitHud
+ }
+ return {layouts:p.layouts&&typeof p.layouts==='object'?p.layouts:{},stepResize:p.stepResize!==false,resizeStep:Math.round(val(p.resizeStep,1,6000,20)),textLimit3D:val(p.textLimit3D,100,3000,500),cardLimit:Math.round(val(p.cardLimit,600,6000,1600)/100)*100,
+ imageNames:!!p.imageNames,snap:!!p.snap,contrast:!!p.contrast,cardGlass:!!p.cardGlass,material:p.material==='clear'?'clear':'frost',face:Object.prototype.hasOwnProperty.call(families,p.face)?p.face:'sans',titleColor:safeColor(p.titleColor),textColor:safeColor(p.textColor),
  thickness:val(p.thickness,4,52,22),fontSize:val(p.fontSize,12,23,15),dockGuard:p.dockGuard!==false,positions:p.positions||{},hidden:p.hidden||{},tools:{...extraToolDefaults,...(p.tools||{}),insert:false},order:Array.isArray(p.order)?p.order:[],labels:p.labels!==false}
 }
 function styleCard(n,el){
@@ -82,13 +93,13 @@ function appearancePanel(p,toggle,slider){
  <h3>默认文字颜色</h3>${paletteRows(p,'all')}<p class="tiny">${p.contrast?'高对比度已开启，关闭后恢复自选颜色。':'支持六位十六进制色值。长按或右键点击卡片可单独调整。'}</p></section>
  <section data-page="layout"><h3>界面布局</h3>${toggle('dockGuard','任务栏防误触',p.dockGuard)}
  <p class="tiny">触屏点一次选中工具，再点一次执行。拖到画布可直接创建。</p>
- <div class="settingsGrid">${cmd('arrangeUI','panels','移动组件')}${cmd('resetUI','reset','恢复默认布局')}</div>
+ <div class="settingsGrid">${cmd('arrangeUI','panels','自定义界面')}${cmd('resetUI','reset','恢复默认布局')}</div>
  <h3>显示组件</h3><div class="settingsGrid">${Object.entries(zones).map(([k,v])=>z(k,v,!p.hidden[k])).join('')}</div>
  <div class="toolHeading"><h3>任务栏顺序</h3><button data-a="resetToolOrder" class="textbtn">${ic('reset',15)}恢复顺序</button></div>
  ${toggle('labels','显示工具文字',p.labels)}
  <p class="tiny">拖动左侧手柄或用上下按钮排序。点眼睛可隐藏工具。屏幕放不下的工具和已隐藏的工具都在「插入」中。</p>
  ${toolOrderSettings(p)}
- <p class="tiny">横屏和竖屏分别保存组件位置。</p></section>`
+ <p class="tiny">拖动组件调整位置，点选按钮可单独调整大小和排列方向。横屏和竖屏分别保存。</p></section>`
 }
 function setColor(where,key,c){
  if(!['titleColor','textColor'].includes(key))return
@@ -99,6 +110,13 @@ function setColor(where,key,c){
  renderPanel(true);layout();save()
 }
 function handleSettingInput(el,finish){
+ if(el.id==='resizeStep'){
+   if(finish){
+     const next=el.value===''?prefs().resizeStep:Math.round(val(el.value,1,6000,prefs().resizeStep))
+     el.value=next;prefs().resizeStep=next;save()
+   }
+   return true
+ }
  if(el.dataset.hex){
    if(finish){
      const v=el.value.trim().replace(/^#?/,'#')
@@ -140,12 +158,138 @@ function updateMeter(el,finish){
 }
 
 const orientationKey=()=>innerWidth>innerHeight?'wide':'tall'
+function multiControls(count){
+ const actionButton=(act,icon,name)=>`<button type="button" data-a="${act}" title="${name}" aria-label="${name}所选卡片">${ic(icon,19)}<span>${name}</span></button>`
+ return `<span class="multiCount" aria-label="已选 ${count} 项">${count} 项</span>`+
+   actionButton('group','group','分组')+actionButton('duplicate','copy','复制')+actionButton('delete','trash','删除')+
+   btn('stop','close','取消多选')
+}
+const layoutNames={...zones,headerTools:'顶部操作',headerBoard:'画布名称'}
+const layoutLabels={boards:'画布',preferences:'设置',storage:'保存',search:'搜索',overview:'总览',spin:'播放',flip:'视图',
+  memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'完成',shapes:'形状',undo:'撤销',redo:'重做',
+  fit:'适应',out:'缩小',in:'放大',resetzoom:'比例',sphere:'三维球',eraser:'橡皮擦',marker:'荧光笔',text:'文字批注',erase:'橡皮擦'}
+let editZone='toolbar',editItem=''
+function layoutRoot(k){
+ return k==='headerTools'?$('header .end'):k==='headerBoard'?$('header .documentPill'):$('#'+k)
+}
+function buttonKey(el){
+ return el.id==='sphere'?'sphere':el.dataset.kind||el.dataset.a
+}
+function buttonName(el){
+ const key=buttonKey(el)
+ if(el.dataset.kind==='pen')return '画笔'
+ return layoutLabels[key]||names[key]||el.getAttribute('aria-label')||key
+}
+function layoutButtons(el){
+ return el.id==='flip'?[el]:[...el.querySelectorAll('button[data-a],#sphere')]
+}
+function zoneStyle(k){
+ return prefs().layouts?.[orientationKey()]?.[k]||{}
+}
+function applyButtonStyles(){
+ if(!prefs())return
+ for(const k of Object.keys(layoutNames)){
+   const el=layoutRoot(k)
+   if(!el)continue
+   const style=zoneStyle(k),buttons=style.buttons||{},axis=style.axis||''
+   const modified=!!(axis||style.size&&style.size!==100||Object.keys(buttons).length)
+   el.classList.toggle('styledZone',modified)
+   el.classList.toggle('selectedZone',customLayout&&editZone===k)
+   if(axis)el.dataset.axis=axis;else delete el.dataset.axis
+   for(const button of layoutButtons(el)){
+     const token=buttonKey(button),item=buttons[token]||{}
+     const size=clamp((style.size||100)*(item.size||100)/100,65,175)
+     button.classList.toggle('selectedTool',customLayout&&editZone===k&&token===editItem)
+     button.style.zoom=size===100?'':String(size/100)
+     if(item.axis){
+       button.dataset.faceAxis=item.axis
+       const hasCaption=button.querySelector('span:not(.split)')||[...button.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())
+       if(!hasCaption&&button.id!=='sphere')button.dataset.caption=buttonName(button)
+       else delete button.dataset.caption
+     }else{delete button.dataset.faceAxis;delete button.dataset.caption}
+   }
+   if(k==='toolbar'&&modified){
+     const vertical=axis==='column'
+     const length=toolPlan(prefs()).dockSpan-20
+     const n=layoutButtons(el).filter(btn=>!btn.hidden)
+     let units=0,fixed=0
+     for(const btn of n){
+       const zoom=+btn.style.zoom||1
+       if(btn.dataset.faceAxis)fixed+=Math.ceil((btn.dataset.faceAxis==='row'?76:46)*zoom)
+       else units+=zoom
+     }
+     el.style.setProperty('--fitWidth',vertical?56:Math.max(32,Math.min(68,(length-fixed-n.length)/Math.max(1,units)))+'px')
+   }
+ }
+}
+function syncLayoutEditor(){
+ const root=layoutRoot(editZone)
+ $('#zoneChoice').value=editZone
+ const map=new Map(layoutButtons(root).map(el=>[buttonKey(el),buttonName(el)]))
+ if(!map.has(editItem))editItem=''
+ const select=$('#toolChoice')
+ select.innerHTML='<option value="">整组</option>'+[...map].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')
+ select.value=editItem
+ const config=zoneStyle(editZone),values=editItem?config.buttons?.[editItem]||{}:config
+ $('#scaleChoice').value=values.size||100
+ $('#scaleValue').textContent=(values.size||100)+'%'
+ $('#axisChoice').value=values.axis||''
+ $('#axisChoice').disabled=editItem==='sphere'
+ $('#layoutInfo').classList.toggle('editingHeader',editZone.startsWith('header'))
+ document.body.classList.toggle('editingHeader',editZone.startsWith('header'))
+ applyButtonStyles()
+}
+function writeButtonStyle(prop,value){
+ const sizes=prefs().layouts,orient=orientationKey()
+ const map=sizes[orient]||(sizes[orient]={})
+ const zone=map[editZone]||(map[editZone]={})
+ const keys=zone.buttons||(zone.buttons={})
+ const target=editItem?(keys[editItem]||(keys[editItem]={})):zone
+ if(value===''||value===100)delete target[prop]
+ else target[prop]=value
+ if(editItem&&!Object.keys(target).length)delete keys[editItem]
+ const item=layoutRoot(editZone)
+ const pos=prefs().positions[orient]?.[editZone]
+ $('#scaleValue').textContent=$('#scaleChoice').value+'%'
+ if(editZone==='toolbar')placeTools(prefs())
+ applyButtonStyles()
+ if(pos)placeZone(item,pos)
+ if(editZone==='orbitPod')drawSphere(true)
+ deferSave()
+}
+function setupLayoutEditor(){
+ $('#area').insertAdjacentHTML('beforeend','<div id="multiTools" class="float" role="toolbar" aria-label="多选操作" hidden></div>')
+ const options=Object.entries(layoutNames).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')
+ document.body.insertAdjacentHTML('beforeend',`<div id="layoutInfo" hidden>
+   <div class="layoutRow"><select id="zoneChoice" aria-label="界面组件">${options}</select>
+   <select id="toolChoice" aria-label="单独调整按钮"></select>
+   ${btn('editReset','reset','重置界面布局')}${action('finishUI','check','完成','primary')}</div>
+   <div class="layoutRow"><span>大小</span><input type="range" min="75" max="150" step="5" id="scaleChoice" aria-label="按钮大小">
+   <output id="scaleValue" for="scaleChoice">100%</output>
+   <select id="axisChoice" aria-label="排列方向"><option value="">默认方向</option><option value="row">横排</option><option value="column">竖排</option></select></div>
+ </div>`)
+ $('#zoneChoice').onchange=e=>{editZone=e.target.value;editItem='';syncLayoutEditor()}
+ $('#toolChoice').onchange=e=>{editItem=e.target.value;syncLayoutEditor()}
+ $('#scaleChoice').oninput=e=>writeButtonStyle('size',+e.target.value)
+ $('#axisChoice').onchange=e=>writeButtonStyle('axis',e.target.value)
+}
+function chooseByPoint(el,e){
+ editZone=el.id
+ const target=layoutButtons(el).find(button=>{
+   const r=button.getBoundingClientRect()
+   return r.width&&r.left<=e.clientX&&r.right>=e.clientX&&r.top<=e.clientY&&r.bottom>=e.clientY
+ })
+ editItem=target?buttonKey(target):''
+ syncLayoutEditor()
+}
+
 function placeZone(el,pos){
  const area=$('#area')
  if(!pos){el.classList.remove('relocated');el.style.removeProperty('--ux');el.style.removeProperty('--uy');return}
- const maxX=Math.max(0,area.clientWidth-el.offsetWidth-12),maxY=Math.max(0,area.clientHeight-el.offsetHeight-12)
- el.style.setProperty('--ux',Math.round(6+clamp(pos[0],0,1)*maxX)+'px')
- el.style.setProperty('--uy',Math.round(6+clamp(pos[1],0,1)*maxY)+'px')
+ const zoom=+el.style.zoom||1
+ const maxX=Math.max(0,area.clientWidth-el.offsetWidth*zoom-12),maxY=Math.max(0,area.clientHeight-el.offsetHeight*zoom-12)
+ el.style.setProperty('--ux',Math.round((6+clamp(pos[0],0,1)*maxX)/zoom)+'px')
+ el.style.setProperty('--uy',Math.round((6+clamp(pos[1],0,1)*maxY)/zoom)+'px')
  el.classList.add('relocated')
 }
 function updateLayout(){
@@ -153,11 +297,12 @@ function updateLayout(){
  const p=prefs(),loc=p.positions[orientationKey()]||{}
  for(const key of Object.keys(zones)){
    const el=$('#'+key);if(!el)continue
-   el.classList.toggle('zoneOff',!!p.hidden[key]&&!customLayout&&(key!=='modebar'||mode!=='connect'&&selected.size<2))
+   el.classList.toggle('zoneOff',!!p.hidden[key]&&!customLayout&&(key!=='modebar'||mode!=='connect'&&mode!=='follow'&&selected.size<2))
    if(!el.hidden||customLayout)placeZone(el,loc[key])
  }
  $('#finishMode').hidden=customLayout||!!panel||!p.hidden.modebar||mode!=='pen'
  placeTools(p)
+ applyButtonStyles()
  if(!layoutPending)layoutPending=requestAnimationFrame(()=>{
    layoutPending=0
    if(customLayout)return
@@ -166,7 +311,7 @@ function updateLayout(){
 }
 function hideEditBars(){
  $('#layoutInfo').hidden=true
- document.body.classList.remove('customizing')
+ document.body.classList.remove('customizing','editingHeader')
  customLayout=false;layoutMove=null
  for(const k of Object.keys(zones)){
    const el=$('#'+k);el.classList.remove('editingZone')
@@ -185,25 +330,21 @@ function startLayout(){
    if(prefs().hidden[k]){el.hidden=true;continue}
    el.hidden=false;el.classList.add('editingZone')
  }
+ $('#modebar').classList.add('brushBar')
+ $('#multiTools').innerHTML=multiControls(2)
  $('#modebar').innerHTML=brushControls()+action('stop','check','完成','primary')
  const sel=$('#selection')
- sel.innerHTML='<span class="layoutLabel">卡片操作栏</span>'
- const hud=$('#orbitHud')
- if(!hud.querySelector('button')){
-   const v=b.view,prev=v.three
-   v.three=true;refreshOrbit();v.three=prev
- }
- $('#sphere').classList.toggle('editBall',true)
- $('#sphere').hidden=!!prefs().hidden.sphere;hud.hidden=!!prefs().hidden.orbitHud
+ sel.innerHTML=[['memo','memo','备注'],['duplicate','copy','复制'],['delete','trash','删除'],['cardMenu','more','更多'],['stop','close','取消']].map(([key,icon,name])=>btn(key,icon,name)).join('')
+ updateSpinButton()
  updateLayout()
- const defaults=orientationKey()==='wide'?{selection:[.5,.77],modebar:[.5,.24],sphere:[.98,.15],orbitHud:[.5,.02]}:{selection:[.5,.79],modebar:[.5,.28],sphere:[.96,.42],orbitHud:[.5,.13]}
+ const defaults=orientationKey()==='wide'?{selection:[.5,.74],modebar:[.5,.19],orbitPod:[.98,.07],multiTools:[.98,.54]}:{selection:[.5,.77],modebar:[.5,.13],orbitPod:[.035,.37],multiTools:[.98,.49]}
  for(const [k,pos] of Object.entries(defaults))if(!prefs().positions[orientationKey()]?.[k])placeZone($('#'+k),pos)
- drawSphere(true)
+ editZone='toolbar';editItem='';syncLayoutEditor();drawSphere(true)
 }
 function setupControls(){
  setupToolOrder()
  $('#fontFile').onchange=importFace
- document.body.insertAdjacentHTML('beforeend',`<div id="layoutInfo" hidden><span>拖动组件</span>${action('editReset','reset','重置','textbtn')}${action('finishUI','check','完成','primary')}</div>`)
+ setupLayoutEditor()
  window.addEventListener('resize',()=>{if(customLayout)hideEditBars();if(ready)updateLayout()})
  document.addEventListener('keydown',e=>{if(customLayout&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hideEditBars()}},true)
  const selectedZone=e=>e.target.closest('.editingZone')
@@ -211,15 +352,17 @@ function setupControls(){
    if(!customLayout||e.target.closest('#layoutInfo'))return
    e.stopImmediatePropagation();e.preventDefault()
    const el=selectedZone(e);if(!el)return
+   chooseByPoint(el,e)
    const rect=el.getBoundingClientRect()
-   layoutMove={el,x:e.clientX-rect.left,y:e.clientY-rect.top,id:e.pointerId}
+   layoutMove={el,x:e.clientX-rect.left,y:e.clientY-rect.top,id:e.pointerId,sx:e.clientX,sy:e.clientY}
    el.setPointerCapture(e.pointerId)
  },true)
  document.addEventListener('pointermove',e=>{
    if(!customLayout||!layoutMove||layoutMove.id!==e.pointerId)return
    e.preventDefault();e.stopImmediatePropagation()
+   if(Math.hypot(e.clientX-layoutMove.sx,e.clientY-layoutMove.sy)<4)return
    const {el,x,y}=layoutMove,rect=$('#area').getBoundingClientRect()
-   const pos=[clamp((e.clientX-rect.left-x-6)/Math.max(1,rect.width-el.offsetWidth-12),0,1),clamp((e.clientY-rect.top-y-6)/Math.max(1,rect.height-el.offsetHeight-12),0,1)]
+   const pos=[clamp((e.clientX-rect.left-x-6)/Math.max(1,rect.width-el.getBoundingClientRect().width-12),0,1),clamp((e.clientY-rect.top-y-6)/Math.max(1,rect.height-el.getBoundingClientRect().height-12),0,1)]
    const k=orientationKey(),p=prefs().positions
    if(!p[k])p[k]={}
    p[k][el.id]=pos
@@ -256,22 +399,23 @@ function handleControls(act,d,el){
  }
  case 'arrangeUI':startLayout();return true
  case 'finishUI':hideEditBars();return true
- case 'editReset':p.positions={};hideEditBars();startLayout();return true
- case 'resetUI':p.positions={};p.hidden={};p.tools={};p.order=[];p.labels=true;applyPrefs();renderPanel(true);save();toast('已恢复默认布局');return true
+ case 'editReset':p.positions={};p.layouts={};hideEditBars();startLayout();return true
+ case 'resetUI':p.positions={};p.layouts={};p.hidden={};p.tools={};p.order=[];p.labels=true;applyPrefs();renderPanel(true);save();toast('已恢复默认布局');return true
  }
  return false
 }
 
 // Entries hidden by narrow screens are not user preferences. Recompute them
 // on resize while keeping explicit positions and hidden-item choices intact.
-const extraToolDefaults={progress:true,bars:true,pie:true,table:true}
+const extraToolDefaults={progress:true,table:true}
 function toolPlan(p){
  const width=$('#area').clientWidth||innerWidth
  const mobile=width<=700
  // History and zoom live at the edges. The editing dock stays centered.
  const dockSpan=Math.min(mobile?430:612,Math.max(94,width-16))
  const available=dockSpan-(mobile?14:20)
- const count=Math.max(2,Math.floor(available/(mobile?40:49)))
+ const ts=zoneStyle('toolbar')
+ const count=ts.axis==='column'?Math.max(2,Math.floor(($('#area').clientHeight-24)/(51*(ts.size||100)/100))):Math.max(2,Math.floor(available/(mobile?40:49)))
  let keys=toolsList.filter(k=>k!=='|')
  if(count<keys.length){
    const short=['plain','list','image',...(count>5?['pen']:[]),...(count>6?['module']:[]),'insert','goal']
@@ -281,6 +425,18 @@ function toolPlan(p){
  const order=[...new Set([...p.order.filter(k=>keys.includes(k)),...keys])]
  const visible=order.filter(k=>k!=='insert'&&!p.tools[k]).slice(0,count-1)
  visible.push('insert')
+ if(ts.size||ts.axis||Object.keys(ts.buttons||{}).length){
+   const vertical=ts.axis==='column'
+   const span=vertical?Math.max(96,$('#area').clientHeight-128):dockSpan-20
+   function extent(key){
+     const item=ts.buttons?.[key]||{}
+     const zoom=clamp((ts.size||100)*(item.size||100)/100,65,175)/100
+     const px=vertical?56:item.axis==='row'?76:item.axis==='column'?46:34
+     return Math.ceil(px*zoom)+1
+   }
+   let needed=visible.reduce((n,key)=>n+extent(key),0)
+   while(needed>span&&visible.length>2)needed-=extent(visible.splice(-2,1)[0])
+ }
  const overflow=order.filter(k=>!visible.includes(k))
  const size=Math.min(mobile?54:68,Math.floor(available/visible.length))
  return {order,visible,overflow,size,dockSpan,available}
@@ -313,7 +469,7 @@ function placeTools(p){
      if(button)toolbar.append(button)
      else toolbar.insertAdjacentHTML('beforeend',`<button data-a="${key}" aria-label="${names[key]}" title="${names[key]}">${ic(key,22)}<span>${names[key]}</span></button>`)
    }
-   const short={module:'收纳',progress:'进度',bars:'柱图',pie:'饼图'}
+   const short={module:'收纳',progress:'进度'}
    for(const button of toolbar.querySelectorAll('button')){
      const label=short[button.dataset.a]
      if(label)button.querySelector('span').textContent=label
@@ -323,14 +479,14 @@ function placeTools(p){
  for(const button of toolbar.querySelectorAll('button'))button.hidden=!visible.includes(button.dataset.a)
  toolbar.style.setProperty('--toolWidth',size+'px')
  const sel=$('#selection')
- const captions={memo:'备注',startEdge:'关系线',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'取消'}
+ const captions={memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'取消'}
  const actions=sel.querySelectorAll('button[data-a]')
- const hiddenActions=['duplicate','delete','startEdge','memo'].slice(0,Math.max(0,actions.length-Math.floor(available/40)))
+ const hiddenActions=['duplicate','delete','memo'].slice(0,Math.max(0,actions.length-Math.floor(available/40)))
  for(const el of actions){
    const key=el.dataset.a
    el.hidden=hiddenActions.includes(key)
    if(!captions[key]||el.querySelector('.dockCaption'))continue
-   if(key==='memo'||key==='startEdge'){
+   if(key==='memo'){
      el.title=key==='memo'?'查看备注':captions[key]
      el.setAttribute('aria-label',el.title)
    }

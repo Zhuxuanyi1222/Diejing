@@ -8,7 +8,7 @@ const lineChoices={
 function styleOf(t){
  const l=t.obj.line||{}
  const safe=cleanLine(l)
- return {direction:t.ref?'none':'forward',pattern:t.ref?'dash':'solid',width:2.5,route:'curve',...safe,color:darkMode()?'#c2c7d0':'#515966'}
+ return {direction:t.ref?'none':'forward',pattern:t.ref?'dash':'solid',width:2.5,route:'curve',color:darkMode()?'#c2c7d0':'#515966',...safe}
 }
 function relations(){
  const lines=b.edges.map(e=>({a:e.a,b:e.b,ref:false,obj:e}))
@@ -29,11 +29,12 @@ function attachControls(){
  icons.pause='M8 5v14M16 5v14'
  icons.edit='M14 4H5Q3 4 3 6v13q0 2 2 2h13q2 0 2-2v-8M9 15l1-4L19 2l3 3-9 9Z'
  const area=$('#area')
- area.insertAdjacentHTML('beforeend','<div class="float" id="selection" hidden></div><div class="float" id="orbitHud" hidden></div>')
+ area.insertAdjacentHTML('beforeend','<div class="float" id="selection" hidden></div>')
  drawer.setAttribute('aria-label','画布面板')
  stage.addEventListener('contextmenu',e=>{
    if(e.target.closest('[contenteditable],textarea,input'))return
    e.preventDefault()
+   if(mode==='follow'){changeMode('select');return}
    if(customLayout||gesture?.touch||rightOrbit||Date.now()<noMenuBefore||mode==='pen'||gesture&&!gesture.node&&e.pointerType!=='mouse')return
    const card=e.target.closest('.card'),wire=e.target.closest('[data-wire]')
    if(menuCard&&!menu.hidden&&e.pointerType==='touch')return
@@ -143,11 +144,11 @@ function scheduleMenu(e,node){
 function selectionBar(){
  const s=$('#selection'),n=selected.size===1&&here([...selected][0])
  s.hidden=!!panel||!n||mode!=='select'
- toolbar.hidden=(!s.hidden&&!prefs().hidden.selection)||mode==='connect'||mode==='pen'||!!panel
+ toolbar.hidden=(!s.hidden&&!prefs().hidden.selection)||mode==='connect'||mode==='follow'||mode==='pen'||!!panel
  if(s.hidden){s.innerHTML='';return}
  const id=`data-id="${n.id}"`
- s.innerHTML=`<div class="picked">${ic(n.type,19)}<span class="ellipsis">${esc(titleOf(n))}</span></div>`+
-  (n.memo?action('memo','memo','备注','mutedbtn',id+' aria-label="查看备注" title="查看备注"'):'')+action('startEdge','connect','关系线','quick',id)+
+ s.innerHTML=`<div class="picked">${ic(n.type,19)}<span class="ellipsis">${esc(surfaceTitle(n))}</span></div>`+
+  (n.memo?action('memo','memo','备注','mutedbtn',id+' aria-label="查看备注" title="查看备注"'):'')+
   split+btn('duplicate','copy','复制卡片')+btn('delete','trash','删除卡片','iconbtn danger')+
   btn('cardMenu','more','更多操作','iconbtn',id)+btn('stop','close','取消选择')
 }
@@ -161,6 +162,7 @@ function tapCard(n,g,e){
  const again=selected.size===1&&selected.has(n.id)&&mode==='select'
  if(!again||skipInlineTap===n.id){skipInlineTap='';pickCard(n);return}
  if(positions.get(n.id)?.back){showCardFront(n);return}
+ if(g.folded){openFullCard(n,g.childId);return}
  if(g.field)editHere(n,g.field,e)
  else if(n.type==='note'||n.type==='plain')editHere(n,'text')
  else if(n.type==='pen'&&n.kind==='text')editHere(n,'text')
@@ -172,61 +174,181 @@ function dismissContext(){
  contextOrigin=null
 }
 
-function editMemo(n){
- if(!n||modal.open)return
- stopOrbit();endTyping()
- const original=n.memo||''
- // Reading a saved memo should not focus a text field or open the keyboard.
- let field=null
- const owner=`<span class="memoOwner">${ic(n.type,15)}<span class="ellipsis">${esc(titleOf(n))}</span></span>`
- showModal(original?'备注':'添加备注',`<div class="memoBody">${owner}<div class="memoArea"></div></div>`,()=>{
-   if(!field){startEdit();return false}
-   const value=field.value.trim()?field.value:''
-   if(value===original||here(n.id)!==n)return
-   remember()
-   n.memo=value
+// A memo is a small extension of its card, outside the perspective transform.
+// Keep input text upright and the controls reachable above the phone keyboard.
+let memoStrip=null,memoPlaceFrame=0
+function queueMemoPosition(){
+ if(memoStrip&&!memoPlaceFrame)memoPlaceFrame=requestAnimationFrame(()=>{
+   memoPlaceFrame=0;placeMemo()
+ })
+}
+function placeMemo(){
+ if(!memoStrip)return
+ const {node,n}=memoStrip,el=elements.get(n.id)
+ if(!el||el.hidden||here(n.id)!==n){closeMemo('cancel');return}
+ const rect=el.getBoundingClientRect(),view=window.visualViewport
+ const top=(view?.offsetTop||0)+8,left=(view?.offsetLeft||0)+8
+ const width=(view?.width||innerWidth)-16,height=(view?.height||innerHeight)-16
+ const w=Math.min(width,clamp(rect.width,272,356)),mid=clamp(rect.x+rect.width/2,left,left+width)
+ const x=clamp(mid-w/2,left,left+width-w)
+ node.classList.toggle('shortMemo',!!memoStrip.field&&height<535)
+ node.style.width=w+'px'
+ node.style.setProperty('--memo-room',Math.max(36,Math.min(220,height-64))+'px')
+ const h=node.offsetHeight,bottom=top+height
+ let lower=bottom,upper=top
+ const head=document.querySelector('header').getBoundingClientRect()
+ if(head.bottom<top+height*.3)upper=Math.max(top,head.bottom+8)
+ for(const id of ['#selection','#toolbar','#history','#viewtools']){
+   const bar=$(id)
+   if(!bar||bar.hidden)continue
+   const r=bar.getBoundingClientRect()
+   if(r.width&&r.height&&r.y>top+height*.66&&r.x<x+w&&r.right>x)lower=Math.min(lower,r.y-8)
+ }
+ if(lower-upper<h){lower=bottom;upper=top}
+ // If the keyboard leaves room only where the view controls sit, temporarily
+ // tuck those controls away rather than cover the card's text.
+ const tucked=!!memoStrip.field&&rect.top-upper<h+7&&lower-rect.bottom<h+7&&bottom-rect.bottom>=h+7
+ document.body.classList.toggle('memoTucked',tucked)
+ if(tucked)lower=bottom
+ const above=rect.top-upper-7,below=lower-rect.bottom-7
+ const up=below<h&&above>below
+ const edge=up?rect.top-h-7:rect.bottom+7
+ node.style.left=x+'px'
+ node.style.top=clamp(edge,upper,Math.max(upper,lower-h))+'px'
+ node.style.transformOrigin=clamp(mid-x,14,w-14)+'px '+(up?'100%':'0')
+ node.dataset.edge=up?'top':'bottom'
+}
+function closeMemo(how='save'){
+ const s=memoStrip
+ if(!s)return
+ memoStrip=null
+ document.body.classList.remove('memoTucked')
+ const {n,node,field,original}=s
+ const text=field?.value||'',value=text.trim()?text:''
+ const commit=field&&how!=='cancel'&&value!==original&&(how==='save'||value)&&here(n.id)===n
+ if(node.contains(document.activeElement))document.activeElement.blur()
+ node.inert=true;node.style.pointerEvents='none'
+ node.removeAttribute('id')
+ if(how!=='leave'&&motionAllowed()&&node.animate){
+   const away=node.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.98)'}],
+     {duration:motionTime(125),easing:'ease-in',fill:'forwards'})
+   away.onfinish=away.oncancel=()=>node.remove()
+ }else node.remove()
+ if(commit){
+   remember();n.memo=value
    renderCards();toolsState();save()
- },original?'编辑':'保存')
- const area=modal.querySelector('.memoArea')
- const submit=modal.querySelector('[type=submit]'),cancel=modal.querySelector('.actions [data-a=cancel]')
+ }
+}
+function editMemo(n){
+ if(!n||modal.open||!elements.has(n.id))return
+ if(memoStrip?.n===n){closeMemo('leave');return}
+ closeMemo('leave');stopOrbit();stopFly();endTyping();dismissContext()
+ const original=n.memo||''
+ const node=document.createElement('section')
+ node.id='memoStrip'
+ node.className='memoStrip float'
+ node.setAttribute('role','region')
+ node.setAttribute('aria-label','卡片备注')
+ node.innerHTML=`<div class="memoArea"></div><div class="memoRail">
+   <span class="memoOwner">${ic('memo',15)}<span class="ellipsis"></span></span>
+   <button type="button" class="memoClear" hidden>清空</button>
+   <button type="button" class="memoCancel">关闭</button>
+   <button type="button" class="memoOK">编辑</button></div>`
+ const state=memoStrip={n,node,field:null,original}
+ document.body.append(node)
+ const area=node.querySelector('.memoArea'),ok=node.querySelector('.memoOK')
+ const cancel=node.querySelector('.memoCancel'),clear=node.querySelector('.memoClear')
+ const hint=node.querySelector('.memoOwner span')
+ hint.textContent='备注'
+ node.addEventListener('click',e=>e.stopPropagation())
+ node.addEventListener('keydown',e=>{
+   e.stopPropagation()
+   if(e.isComposing||e.keyCode===229)return
+   if(e.key==='Escape'){e.preventDefault();closeMemo('cancel')}
+   else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();ok.click()}
+ })
+ cancel.onclick=()=>closeMemo('cancel')
+ ok.onclick=()=>state.field?closeMemo('save'):startEdit()
  if(original){
-   cancel.textContent='关闭'
-   area.innerHTML='<div class="memoRead" dir="auto" role="region" aria-label="备注内容" tabindex="0"></div>'
-   const text=area.firstElementChild
-   text.textContent=original
-   text.focus({preventScroll:true})
+   area.innerHTML='<div class="memoRead" dir="auto" aria-label="备注内容" tabindex="0"></div>'
+   area.firstChild.textContent=original
+   placeMemo();area.firstChild.focus({preventScroll:true})
  }else startEdit()
+ if(motionAllowed()&&node.animate){
+   const dy=node.dataset.edge==='top'?6:-6
+   node.animate([{opacity:0,transform:'translateY('+dy+'px) scale(.975)'},{opacity:1,transform:'none'}],
+     {duration:motionTime(220),easing:'cubic-bezier(.17,.84,.23,1)'})
+ }
  function startEdit(){
-   modal.querySelector('h2').textContent=original?'编辑备注':'添加备注'
-   submit.textContent='保存';cancel.textContent='取消'
-   area.innerHTML=`<textarea dir="auto" rows="5" class="memoEditor" placeholder="输入备注" aria-label="卡片备注"></textarea>
-   <div class="memoTools"><span role="status"></span><button type="button">清空</button></div>`
-   field=area.querySelector('textarea')
+   ok.textContent='保存';cancel.textContent='取消';clear.hidden=false
+   area.innerHTML='<textarea dir="auto" rows="3" class="memoEditor" placeholder="输入备注" aria-label="卡片备注"></textarea>'
+   const field=state.field=area.firstChild
    field.value=original
-   const clear=area.querySelector('button'),status=area.querySelector('[role=status]')
    let previous=''
    function refresh(){
      if(field.value)previous=''
      clear.disabled=!field.value&&!previous
      clear.textContent=previous?'恢复':'清空'
-     status.textContent=original&&!field.value.trim()?'保存后将移除备注。':''
+     hint.textContent=original&&!field.value.trim()?'保存将移除':'备注'
    }
-   clear.addEventListener('click',()=>{
-     const next=previous
-     previous=field.value
-     field.value=next
-     refresh()
-     field.focus({preventScroll:true})
-   })
-   field.addEventListener('input',refresh)
-   field.addEventListener('keydown',e=>{
-     if(e.isComposing||e.key!=='Enter'||!(e.ctrlKey||e.metaKey))return
-     e.preventDefault();submit.click()
-   })
-   refresh();field.focus({preventScroll:true})
-   field.setSelectionRange(0,0)
+   clear.onclick=()=>{
+     const next=previous;previous=field.value;field.value=next
+     refresh();field.focus({preventScroll:true})
+   }
+   field.oninput=refresh
+   refresh();placeMemo();field.focus({preventScroll:true})
+   field.setSelectionRange(field.value.length,field.value.length)
+   queueMemoPosition()
  }
 }
+function setupMemo(){
+ document.addEventListener('pointerdown',e=>{
+   if(!memoStrip||memoStrip.node.contains(e.target))return
+   const id=memoStrip.n.id
+   if(e.target.closest('[data-a="memo"]')?.dataset.id===id)return
+   closeMemo('leave')
+   if(e.target.closest('.card')?.dataset.id===id)skipInlineTap=id
+ },true)
+ document.addEventListener('focusin',e=>{
+   if(memoStrip&&!memoStrip.node.contains(e.target)&&e.target.closest('[data-a=memo]')?.dataset.id!==memoStrip.n.id)closeMemo('leave')
+ })
+ stage.addEventListener('wheel',()=>closeMemo('leave'),{capture:true,passive:true})
+ window.addEventListener('resize',queueMemoPosition)
+ window.visualViewport?.addEventListener('resize',queueMemoPosition)
+ window.visualViewport?.addEventListener('scroll',queueMemoPosition)
+ window.addEventListener('pagehide',()=>closeMemo('leave'))
+}
+
+function previousInkHost(n){
+ const host=n.lastInkOwner&&here(n.lastInkOwner)
+ return host&&host!==n&&host.type!=='pen'&&visibleItem(host)?host:null
+}
+function followActions(n,extra){
+ if(n.type!=='pen')return ''
+ if(n.inkOwner)return item('detachInk','unbox','取消跟随卡片',extra)
+ return (previousInkHost(n)?item('followAgain','undo','跟随原卡片',extra+' title="重新跟随原卡片"'):'')+
+   item('chooseHost','link','选择跟随卡片',extra)
+}
+function resumeFollow(n,host){
+ if(!n||!host||here(n.id)!==n||n.type!=='pen'||host.type==='pen'||!visibleItem(host))return
+ remember()
+ // Rebinding measures a new offset so an edited or moved mark never jumps.
+ transferInk(n,host)
+ attachInk(n,host)
+ changeMode('select');renderCards();pickCard(n);save();toast('已跟随卡片')
+}
+function startFollow(n){
+ if(n?.type!=='pen')return
+ if(!b.items.some(t=>t.type!=='pen'&&visibleItem(t))){toast('当前没有可跟随的卡片');return}
+ changeMode('follow');source=n.id;highlight()
+}
+function pickFollowTarget(p){
+ const mark=here(source),host=hitCard(p,source)
+ pauseClick()
+ if(!host||!mark){changeMode('select');return}
+ resumeFollow(mark,host)
+}
+
 function cardEditActions(n,extra){
  const t=n.type
  if(t==='goal'||t==='list')return item('details',t,t==='goal'?'编辑条件':'编辑待办',extra)
@@ -239,6 +361,7 @@ function cardEditActions(n,extra){
 }
 function memoPreview(n,extra){
  if(!n.memo)return ''
+ if(longTextCount(n.memo))return item('memo','memo','查看备注',extra)
  const text=n.memo.trim().replace(/\s+/g,' ')
  const brief=text.length>160?text.slice(0,160)+'…':text
  return `<button class="memoPreview" data-a="memo" ${extra} aria-label="查看备注">
@@ -250,18 +373,17 @@ function cardMenu(n,x,y,align='point'){
  stopOrbit();endTyping();secondTap=null
  const multi=selected.size>1&&selected.has(n.id)
  if(!multi)pickCard(n)
- const title=multi?'已选 '+selected.size+' 项':titleOf(n)
+ const title=multi?'已选 '+selected.size+' 项':surfaceTitle(n)
  const header=`<div class="menuTitle">${ic(multi?'group':n.type,17)}<span class="ellipsis">${esc(title)}</span>${btn('dismiss','close','关闭菜单')}</div>`
  if(multi){
-   menu.innerHTML=header+item('group','group','分组')+item('duplicate','copy','复制所选')+item('delete','trash','删除所选','','danger')
+   menu.innerHTML=header+item('arrange','arr','一键整理','data-scope="selection" title="只整理所选卡片"')+item('group','group','分组')+item('duplicate','copy','复制所选')+item('delete','trash','删除所选','','danger')
  }else{
-   const count=relationsFor(n).length
    const extra=`data-id="${n.id}"`
    const actions=cardEditActions(n,extra)+(n.memo?'':item('memo','memo','添加备注',extra))+
      item('styleMenu','tune','样式与层级',extra)+item('annotate','pen','自由批注',extra)+
-     item('startEdge','connect','新建关系线',extra,'accentAction')+
-     (count?item('manageLines','link','管理关系线',extra+` aria-label="管理关系线，共 ${count} 条"`):'')+
-     convertMenu(n)+conditionMenu(n)+chartMenu(n)+boxActions(n)
+     followActions(n,extra)+
+     convertMenu(n)+conditionMenu(n)+chartMenu(n)+boxActions(n)+
+     item('arrange','arr','一键整理','title="整理整张画布"')
    const footer=item('duplicate','copy','复制','aria-label="复制卡片"')+
      item('centerCard','fit','定位',extra+' aria-label="定位卡片"')+
      item('delete','trash','删除','aria-label="删除卡片"','danger')
@@ -318,12 +440,13 @@ function beginLine(n){
    return other!==n&&p&&p.x>15&&p.x<w-15&&p.y>67&&p.y<h-30
  }))fit()
 }
-function connect(a,c){
+function connect(a,c,dragged=false){
  if(!a||!c||a===c)return
  let t=relations().find(t=>t.a===a&&t.b===c||t.b===a&&t.a===c)
  if(!t){
    remember();const edge={a,b:c,line:{direction:'forward'}}
    b.edges.push(edge);save();t={a,b:c,obj:edge,ref:false}
+   if(dragged){layout();toast('已连接，点击线条可编辑');return}
  }
  openLine(keyOf(t))
 }
@@ -347,6 +470,11 @@ function paintLinePanel(){
  <div class="lineTitle"><span class="ellipsis">${a}</span><svg id="lineSample" viewBox="0 0 100 28"></svg><span class="ellipsis">${c}</span></div>
  <div class="lineFields">${controls('direction','箭头方向')}${controls('route','路径')}${controls('pattern','线型')}
  <section><div class="spread"><h3>粗细</h3><span class="tiny" id="lineWeight">${l.width} px</span></div><input id="lineWidth" type="range" min="1" max="8" step="0.5" value="${l.width}" aria-label="关系线粗细"></section>
+ <section class="linePaint"><h3>颜色</h3><div class="line">
+ <label class="lineSwatch" title="自定义关系线颜色"><input type="color" id="lineColor" aria-label="关系线颜色" value="${l.color}"></label>
+ <label class="colorCode">#<input type="text" id="lineHex" aria-label="十六进制线色" spellcheck="false" autocapitalize="off" maxlength="7" value="${l.color.slice(1)}"></label>
+ <button class="textbtn" data-a="autoLineColor" title="颜色跟随深浅模式">跟随主题</button>
+ </div></section>
  <button class="textbtn resetStyle" data-a="lineDefault">${ic('reset',16)}恢复默认</button></div>
  ${t.ref?'<p class="tiny">箭头仅表示视觉方向，不改变目标和条件的计算关系。</p>':''}</div>`
  updateLinePanel()
@@ -359,6 +487,9 @@ function updateLinePanel(){
    const on=btn.dataset.value===l[btn.dataset.prop]
    btn.setAttribute('aria-pressed',String(on));btn.classList.toggle('on',on)
  })
+ $('#lineColor').value=l.color
+ if(document.activeElement!==$('#lineHex'))$('#lineHex').value=l.color.slice(1)
+ $('[data-a=autoLineColor]').setAttribute('aria-pressed',String(!t.obj.line?.color))
  $('#lineWidth').value=l.width
  $('#lineWeight').textContent=l.width+' px'
  $('#lineSample').innerHTML=paintStroke('M5 14 H95',l,'sample')
@@ -378,7 +509,7 @@ function removeLine(){
 function paintStroke(path,l,id,interactive=''){
  const {width:w,color,direction:dir,pattern}=l
  const a=dir==='reverse'||dir==='both',b=dir==='forward'||dir==='both'
- const k=l.scale||1,size=9*k+w*1.35,space=pattern==='dash'?`${w*3+4*k} ${w+5*k}`:pattern==='dot'?`0.1 ${w*1.6+4*k}`:'none'
+ const {size,space}=strokeMetrics(l)
  return `<defs><marker id="${id}" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="${size}" markerHeight="${size}" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 0 12 2.7 6Z" fill="${color}"/></marker></defs>
  <path d="${path}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-linecap="round" stroke-width="${w}" stroke-dasharray="${space}" ${a?'marker-start="url(#'+id+')"':''} ${b?'marker-end="url(#'+id+')"':''} />`+
  (interactive?`<path class="wireHit" d="${path}" fill="none" stroke="transparent" stroke-width="${Math.max(finePointer()?9:20,w+7)}" data-a="lineEditor" data-wire="${interactive}" tabindex="0" role="button" aria-label="编辑关系线"><title>编辑关系线</title></path>`:'')
@@ -419,22 +550,8 @@ function edgePath(p,q,l){
 function wirePosition(id){
  const node=here(id)
  const owner=here(node?.conditionOf)||node
- return positions.get(owner?.box||owner?.id)
-}
-function renderLines(cam){
- let html=''
- relations().forEach((t,i)=>{
-   const p=wirePosition(t.a),q=wirePosition(t.b)
-   if(!p||!q||p===q||p.d>cam.focal*.9||q.d>cam.focal*.9)return
-   const l=styleOf(t)
-   l.scale=Math.sqrt(p.s*q.s);l.width=Math.max(.45,l.width*l.scale)
-   if(b.view.three){html+=paintWire3D(p,q,l,keyOf(t),'e'+i,cam);return}
-   const path=edgePath(p,q,l)
-   if(panel==='line'&&keyOf(t)===lineKey)html+=`<path d="${path}" fill="none" stroke="${l.color}" stroke-linecap="round" opacity=".14" stroke-width="${l.width+9}"/>`
-   html+=paintStroke(path,l,'e'+i,keyOf(t))
- })
- if(wires._html!==html){wires.innerHTML=html;wires._html=html}
- if(mode==='connect')previewWire()
+ const pos=positions.get(owner?.box||owner?.id)
+ return pos?.inkAway?null:pos
 }
 function previewWire(){
  const p=positions.get(source)
@@ -444,36 +561,19 @@ function previewWire(){
 }
 
 
-function refreshOrbit(){
- const hud=$('#orbitHud')
- hud.hidden=!b.view.three||!!panel||mode==='pen'||mode==='connect'||selected.size>1
- $('#sphere').hidden=hud.hidden
- if(hud.hidden)return
- const playing=rotationFrame!==0
- const button=hud.querySelector('button')
- if(button){
-   const label=playing?'暂停自动环绕':'自动环绕'
-   button.title=label;button.setAttribute('aria-label',label)
-   button.classList.toggle('active',playing)
-   button.innerHTML=ic(playing?'pause':'play',16)+'<span id="degrees">0°</span>'
-   meter();return
- }
- hud.innerHTML=`<i class="compass">${ic('upArrow',21)}</i><button data-a="spin" aria-label="${playing?'暂停自动环绕':'自动环绕'}" title="${playing?'暂停自动环绕':'自动环绕'}" class="${playing?'active':''}">${ic(playing?'pause':'play',16)}<span id="degrees">0°</span></button><i class="split"></i><input id="angle" type="range" min="0" max="360" step="1" aria-label="环绕角度">${split}<button title="正视" data-a="snapView" data-yaw="0" data-pitch="0">正</button><button title="侧视" data-a="snapView" data-yaw="90" data-pitch="0">侧</button><button title="背视" aria-label="背视" data-a="snapView" data-yaw="180" data-pitch="0">背</button><button title="俯视" data-a="snapView" data-yaw="0" data-pitch="90">俯</button>${btn('reset3','reset','重置视角')}`
- meter()
+function updateSpinButton(){
+ const button=$('#orbitHud button'),playing=!!rotationFrame
+ const label=playing?'暂停自动环绕':'自动环绕'
+ button.title=label;button.setAttribute('aria-label',label)
+ button.setAttribute('aria-pressed',String(playing))
+ button.classList.toggle('active',playing)
+ button.innerHTML=ic(playing?'pause':'play',19)
 }
-function meter(){
- drawSphere()
- const shown=$('#degrees')
- if(!shown||!b.view.three)return
- const rear=$('#orbitHud [data-yaw="180"]')
- if(rear)rear.hidden=!backsOn(b.view)
- const deg=(Math.round(b.view.yaw*180/Math.PI)%360+360)%360
- const s=$('#angle')
- const angle=s&&+s.value===360&&deg===0&&!rotationFrame?360:deg
- shown.textContent=angle+'°'
- if(s)s.value=angle
- $('#orbitHud .compass').style.transform='rotate('+(-angle)+'deg)'
- for(const el of $$('#orbitHud [data-yaw]'))el.classList.toggle('active',+el.dataset.yaw===deg&&Math.round(b.view.pitch*180/Math.PI)===+el.dataset.pitch)
+function refreshOrbit(){
+ const pod=$('#orbitPod')
+ pod.hidden=!customLayout&&(!b.view.three||!!panel||mode==='pen'||mode==='connect'||mode==='follow'||selected.size>1)
+ if(pod.hidden)return
+ updateSpinButton();drawSphere(customLayout)
 }
 function startOrbit(){
  if(rotationFrame){stopOrbit();return}
@@ -489,7 +589,7 @@ function startOrbit(){
 }
 function stopOrbit(){
  if(!rotationFrame)return
- cancelAnimationFrame(rotationFrame);rotationFrame=0;refreshOrbit();save()
+ cancelAnimationFrame(rotationFrame);rotationFrame=0;refreshOrbit();requestLayout();deferSave()
 }
 function translateView(v,original,from,to){
  v.x=bound(original.x+from.x-to.x);v.y=bound(original.y+from.y-to.y)
@@ -499,14 +599,22 @@ function dragItems(g,p){
  const v=b.view,from=g.cam.atDepth(g.start.x,g.start.y,g.d),to=g.cam.atDepth(p.x,p.y,g.d)
  for(const item of g.moving){
    const n=item.n
+   if(item.inkPlane){
+     const a=item.inkPlane.local(g.start),z=item.inkPlane.local(p)
+     n.x=bound(item.x+z.x-a.x);n.y=bound(item.y+z.y-a.y)
+     continue
+   }
    n.x=bound(item.x+to.x-from.x);n.y=bound(item.y+to.y-from.y)
    if(v.three&&v.gap>0&&!n.parent)n.shift=clamp(item.shift+(to.z-from.z)/v.gap,-50,50)
  }
 }
 function projectDrag(g,p){
- if(g.type==='move')dragItems(g,p)
+ if(g.type==='move'){
+   dragItems(g,p)
+   for(const {n} of g.moving)if(n.inkOwner&&!g.moving.some(t=>t.n.id===n.inkOwner))adjustInk(n)
+ }
  else translateView(b.view,g.view,g.cam.atDepth(g.start.x,g.start.y),g.cam.atDepth(p.x,p.y))
- layout()
+ requestLayout()
 }
 function handleAction(act,d,el){
  if(conditionAction(act,d,el)||convertAction(act,d,el))return true
@@ -514,7 +622,6 @@ function handleAction(act,d,el){
  switch(act){
  case 'preferences':if(panel==='preferences'){closePanel();toolsState()}else openPanel('preferences');break
  case 'flip':switchView();break
- case 'snapView':stopOrbit();glide(()=>{b.view.yaw=Number(d.yaw)*Math.PI/180;b.view.pitch=Number(d.pitch)*Math.PI/180;fit()});break
  case 'dismissBoard':break
  case 'fromHere':add(d.type,menuPosition);break
  case 'inline':{
@@ -540,6 +647,18 @@ function handleAction(act,d,el){
  case 'focusField':editHere(here(d.id),d.field);break
  case 'newTask':inlineRow(here(d.id));break
  case 'annotate':changeMode('pen');break
+ case 'shapes':showShapes(el);break
+ case 'followAgain':{
+   const mark=here(d.id)
+   if(mark)resumeFollow(mark,previousInkHost(mark))
+   break
+ }
+ case 'chooseHost':startFollow(here(d.id));break
+ case 'detachInk':{
+   const n=here(d.id)
+   if(n?.inkOwner){remember();n.lastInkOwner=n.inkOwner;transferInk(n,null);attachInk(n,null);renderCards();save();toast('批注已独立')}
+   break
+ }
  case 'drawKind':brush=d.kind;b.hideMarks=false;toolsState();layout();break
  case 'pref':setPref(d.key,d.value);break
  case 'resetSize':{const n=here(d.id)||current();if(n){remember();delete n.size;refreshEdit()}break}
@@ -551,6 +670,7 @@ function handleAction(act,d,el){
  case 'manageLines':manageLines(here(d.id));break
  case 'lineEditor':openLine(d.wire);break
  case 'lineStyle':setLine(d.prop,d.value);break
+ case 'autoLineColor':setLine('color','');break
  case 'lineDefault':setLine();break
  case 'removeLine':removeLine();break
  case 'startEdge':beginLine(here(d.id)||current());break
@@ -560,3 +680,73 @@ function handleAction(act,d,el){
  }
  return true
 }
+
+
+// Anchor in screen space. Only the visible disc follows the projected corner scale.
+const portNodes=new Map()
+function renderPorts(){
+ const enabled=selected.size===1&&mode==='select'&&!panel&&!customLayout&&!editor&&!heldSpace&&!!cameraNow
+ for(const [id,el] of portNodes){
+   if(!enabled||!selected.has(id)||!positions.has(id)){el.remove();portNodes.delete(id)}
+ }
+ if(!enabled)return
+ for(const id of selected){
+   const n=here(id),pos=positions.get(id),card=elements.get(id)
+   if(!n||!card||!pos||!visibleItem(n))continue
+   let dot=portNodes.get(id)
+   if(!dot){
+     dot=document.createElement('span')
+     dot.className='portGrip';dot.dataset.port=id;dot.tabIndex=0
+     dot.setAttribute('role','button')
+     dot.title='拖到另一张卡片建立关系线，点按管理连线'
+     dot.setAttribute('aria-label','建立或管理关系线')
+     stage.append(dot);portNodes.set(id,dot)
+   }
+   if(pos.edge||card.style.visibility==='hidden'){dot.hidden=true;continue}
+   const point=pos.port||boundsFor(n,pos.back||pos.inkBack?cameraNow.opposite():cameraNow,pos.surface||pos,card.offsetWidth,card.offsetHeight)[1]
+   dot.hidden=point.x<0||point.y<0||point.x>cameraNow.cx*2||point.y>cameraNow.cy*2
+   const size=clamp(point.s||(pos.surface||pos).s,.16,1.4)
+   const hit=Math.round((finePointer()?36:40)*clamp(Math.sqrt(size),.42,1))
+   if(dot._portSize!==size){
+     dot._portSize=size
+     dot.style.setProperty('--portZoom',String(size))
+     dot.style.setProperty('--hit',hit+'px')
+   }
+   if(!dot.hidden)dot.style.transform=`translate3d(${point.x}px,${point.y}px,0) translate(-50%,-50%)`
+ }
+}
+let portTarget=null
+function clearPort(){
+ portTarget?.classList.remove('wireTarget');portTarget=null
+ stage.classList.remove('wiring')
+ $('#stroke').innerHTML=''
+}
+function updatePort(g,p){
+ const n=hitCard(p,g.node.id,true)
+ const card=n&&elements.get(n.id)
+ if(card!==portTarget){
+   portTarget?.classList.remove('wireTarget');portTarget=card
+   card?.classList.add('wireTarget')
+ }
+ const a=g.corner
+ const c=n?'var(--accent)':themeInk()
+ $('#stroke').innerHTML=paintStroke(`M${a.x} ${a.y} L${p.x} ${p.y}`,{width:2.25,color:c,scale:1,direction:'forward',pattern:n?'solid':'dash'},'draft')
+}
+function portMenu(n){
+ if(!n)return
+ if(relationsFor(n).length)manageLines(n)
+ else beginLine(n)
+}
+function finishPort(g,p){
+ const target=g.moved&&hitCard(p,g.node.id,true)
+ clearPort();pauseClick()
+ if(!g.moved){portMenu(g.node);return}
+ if(!target||!here(g.node.id))return
+ connect(g.node.id,target.id,true)
+}
+function abortPort(){
+ if(gesture?.type!=='port')return
+ pointers.clear();gesture=null;clearPort()
+}
+window.addEventListener('blur',()=>{if(stage.classList.contains('wiring'))clearPort()})
+

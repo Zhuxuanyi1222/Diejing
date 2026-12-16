@@ -276,15 +276,9 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #modal{padding:0}
 #modal form{padding:19px 20px 17px}
 #modal::backdrop{background:#131b2b42;backdrop-filter:blur(4px)}
-#modal form .memoBody{margin-top:6px}
-#modal form .memoEditor{height:min(24vh,148px);line-height:1.45;resize:none}
-#modal form .memoTools{min-height:28px}
-#modal form .memoTools button{min-height:28px;font-size:14px;color:var(--accent)}
 @media(max-height:490px){
  #modal form{padding:12px 14px}
- #modal form .memoEditor{height:clamp(66px,24vh,105px);min-height:66px}
- #modal form .memoOwner{display:none}
- #modal form .memoBody,#modal form .actions{margin-top:5px}
+ #modal form .actions{margin-top:5px}
 }
 @media(max-width:700px){#area :is(#toolbar,#selection) button{font-size:12px}}
 @media(max-width:349px){#area #selection button{font-size:11px}}
@@ -308,3 +302,191 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
  #drawer .settingsGrid>*{font-size:13px}
  #drawer .zoneToggle{padding-inline:5px}
 }
+
+/* Keep the control in the same movable unit as the globe in both orientations. */
+#area #orbitPod{position:absolute;top:12px;right:15px;display:flex;align-items:center;flex-direction:column;gap:4px;z-index:4;pointer-events:none}
+#area #orbitPod[hidden],#area #orbitPod.zoneOff{display:none!important}
+#area #orbitPod #sphere{position:static;flex:none;pointer-events:auto}
+#area #orbitPod #orbitHud{position:static;transform:none;inset:auto;display:grid;place-items:center;padding:0;width:46px;height:46px;max-width:none;border-radius:50%;pointer-events:auto;animation:none}
+#area #orbitPod #orbitHud button{width:100%;height:100%;min-height:0;color:var(--ink);display:grid;place-items:center;border-radius:50%;padding:0;touch-action:manipulation}
+#area #orbitPod #orbitHud button:not(.active) svg{fill:currentColor;margin-left:2px}
+#area #orbitPod #orbitHud button.active svg{fill:none;stroke-width:3}
+#area #orbitPod.editingZone{pointer-events:auto}
+@media(max-width:850px){#area #orbitPod{right:10px;top:8px}}
+@media(max-height:520px){
+ #area #orbitPod{right:8px;top:4px;gap:1px}
+ #area #orbitPod #sphere{width:58px;height:58px}
+ #area #orbitPod #orbitHud{width:46px;height:46px}
+}
+/* The viewport is a clip, never a browser-managed scrolling container. */
+#stage,#cards{overflow-anchor:none;overflow:clip;overscroll-behavior:none}
+#stage .cardContent{contain:layout paint;overflow-anchor:none}
+#stage .card.image:not(.imageNamed) .cardContent{overflow:hidden}
+#stage .card.pen:not(.penText){background:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#stage .card.pen:is(.moving,.typing,.dropReady){z-index:3500000!important}
+#stage .card.largeSurface{will-change:auto;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* Text too long for a projected surface gets only a small view-in-2D target. */
+#stage .textFold{
+ display:flex;align-items:center;gap:7px;min-width:0;width:100%;min-height:34px;
+ font-size:13px;line-height:1.4;font-weight:500;color:var(--muted);
+ padding:6px 10px;border-radius:11px;background:var(--soft);overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums;user-select:none;cursor:grab;touch-action:none
+}
+#stage .textFold>svg{flex:none;color:var(--tone)}
+#stage .textFold>i{font-style:normal;color:var(--accent);margin-left:auto;white-space:nowrap;font-size:12px}
+#stage .card.chosen .textFold{cursor:pointer}
+#stage .ctitle .textFold,#stage .caption .textFold{padding:2px 4px;min-height:24px}
+#stage .card .inside>.textFold{margin-top:11px}
+#stage .card.plain .inside>.textFold{margin:0}
+#stage .card.pen .textInk:has(.textFold){align-items:center;font-size:14px!important;line-height:1.4}
+#stage .card .textFold{container-type:inline-size}
+@container (max-width:118px){#stage .textFold>i{display:none}}
+@container (max-width:68px){#stage .textFold>svg{display:none}}
+
+#drawer #pref-cardLimit{width:61px;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+#drawer input[data-pref=cardLimit]{min-width:42px;flex:1}
+#stage .card[data-measure]::after{font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+
+
+/* Canvas sizing and shape picker */
+#drawer .stepBlock{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:3px 4px;border-bottom:1px solid var(--line);font-size:15px}
+#drawer .stepBlock[hidden]{display:none}
+#drawer .stepField{display:flex;align-items:center;background:var(--shade);border:1px solid var(--line);border-radius:11px;padding:1px 9px 1px 0;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+#drawer #resizeStep{width:78px;text-align:right;background:none;border:none;padding:6px;font-size:15px;font-weight:500;font-family:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
+#menu.shapeList{width:206px;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:7px;border-radius:20px;max-height:calc(100dvh - 20px);overflow:auto}
+#menu.shapeList button{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:40px;padding:6px 9px;border-radius:13px;font-size:13px}
+#menu.shapeList button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#modebar .shapePick{position:relative}
+#modebar .shapePick::after{content:"";position:absolute;right:4px;bottom:4px;border-style:solid;border-width:0 0 4px 4px;border-color:transparent transparent currentColor transparent}
+#area #modebar.brushBar .brushPick{min-width:0}
+@media(max-width:384px){
+ #area #modebar.brushBar{padding:4px;gap:2px}
+ #area #modebar.brushBar .brushPick{gap:1px}
+ #area #modebar.brushBar .iconbtn{width:clamp(26px,9vw,32px);height:34px;padding:0}
+ #area #modebar.brushBar .primary{padding-inline:7px;font-size:13px}
+ #area #modebar.brushBar .split{margin:0 2px}
+}
+/* Handle outside the clipping and perspective of the card. */
+#stage .portGrip{position:absolute;left:0;top:0;width:var(--hit,36px);height:var(--hit,36px);display:grid;grid-template:100% / 100%;place-items:center;cursor:crosshair;pointer-events:auto;touch-action:none;z-index:3800000;outline:none;border-radius:50%;-webkit-tap-highlight-color:transparent}
+#stage .portGrip::before{content:"";width:15px;height:15px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);box-shadow:0 1px 6px #0003,0 0 0 1.5px var(--panel);transition:background .12s}
+#stage .portGrip:is(:hover,:focus-visible)::before,#stage.wiring .portGrip::before{background:var(--accent);border-color:var(--panel);box-shadow:0 0 0 2px var(--accent)}
+#stage .wireTarget{outline:3px solid var(--accent)!important;outline-offset:4px}
+#stage.wiring{cursor:crosshair}
+#stage.sizing .portGrip,body.writing .portGrip,body.customizing .portGrip,#stage .portGrip[hidden]{display:none}
+@media(pointer:coarse){#stage .portGrip::before{width:17px;height:17px}}
+/* Multi-select stays separate from the annotation tools. */
+#area #multiTools{display:flex;flex-direction:column;position:absolute;top:45%;right:14px;transform:translateY(-50%);padding:6px;gap:3px;align-items:center;box-shadow:var(--lift);border-radius:24px;z-index:8;max-height:calc(100% - 20px);overflow:auto;scrollbar-width:none}
+#area #multiTools .multiCount{padding:7px 3px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+#area #multiTools button{display:inline-flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;min-height:42px;min-width:42px;padding:4px;border-radius:16px;font-size:11px;line-height:1.1}
+#area #multiTools button[data-a=delete]{color:#cb3d36}
+#area #multiTools button.dockArmed{box-shadow:inset 0 0 0 1px var(--accent);background:var(--blueTint)}
+@media(max-width:700px){#area #multiTools{right:8px;top:42%}}
+@media(max-height:480px){#area #multiTools{top:5px;transform:none;padding:4px;gap:1px;max-height:calc(100% - 144px)} #area #multiTools button{flex-direction:row;gap:5px;min-height:32px}#area #multiTools .multiCount{padding:5px}}
+#area #multiTools[hidden],#area #multiTools.zoneOff{display:none!important}
+/* Custom layout controls. Button sizes use layout zoom so neighbours move too. */
+body #layoutInfo{box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:21px;box-shadow:var(--lift);padding:7px 10px;gap:5px;top:max(6px,env(safe-area-inset-top));width:min(412px,calc(100% - 12px));height:auto;display:flex;flex-direction:column;z-index:99;touch-action:none}
+body #layoutInfo[hidden]{display:none}
+#layoutInfo .layoutRow{display:flex;gap:7px;align-items:center;justify-content:space-between;width:100%;min-width:0}
+#layoutInfo .layoutRow select{min-width:0;max-width:46%;width:auto;flex:1;font-size:13px;font-weight:550;padding:6px 3px;color:var(--ink);background:var(--shade);border-radius:10px;border:1px solid var(--line);height:34px;text-overflow:ellipsis}
+#layoutInfo .layoutRow #zoneChoice{flex:1.35}
+#layoutInfo .layoutRow #axisChoice{flex:none;width:92px}
+#layoutInfo .layoutRow button{height:34px;min-height:34px;font-size:13px;padding:5px 10px;flex:none}
+#layoutInfo .layoutRow button.iconbtn{padding:4px;width:30px}
+#layoutInfo .layoutRow button.primary svg{display:none}
+#layoutInfo .layoutRow span{font-size:13px;padding-left:5px;color:var(--muted)}
+#layoutInfo .layoutRow input{flex:1;min-width:36px;accent-color:var(--ink);touch-action:none}
+#layoutInfo .layoutRow output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;min-width:39px;text-align:right}
+body.customizing #area .selectedZone{z-index:12!important;outline-style:solid}
+body.customizing .selectedTool{box-shadow:0 0 0 2px var(--accent) inset!important;background:var(--blueTint)!important;border-radius:16px}
+body.customizing.editingHeader header>*{visibility:visible}
+body.customizing #layoutInfo.editingHeader{top:calc(var(--header) + 12px)}
+body #area .styledZone:not(#flip),body #area #viewtools.styledZone #zoomtools,body header .styledZone{height:auto!important;min-height:0;max-width:calc(100% - 12px);max-height:calc(100% - 14px);overflow:auto;scrollbar-width:none}
+#area #toolbar.styledZone,#area #selection.styledZone{padding:5px 7px;gap:1px}
+#area #toolbar.styledZone button,#area #selection.styledZone button{flex:0 0 auto;height:52px;min-height:40px;width:var(--fitWidth,56px);min-width:30px}
+#area #toolbar.styledZone[data-axis=column],#area #selection.styledZone[data-axis=column]{width:max-content;max-width:calc(100% - 12px);max-height:calc(100% - 26px)}
+#area :is(#toolbar,#selection).styledZone[data-axis=column]:not(.relocated){left:12px;top:46%;bottom:auto;transform:translateY(-46%)}
+body #area .styledZone[data-axis=column],#area #viewtools[data-axis=column] #zoomtools,#area #modebar[data-axis=column] .brushPick,body header .styledZone[data-axis=column]{flex-direction:column!important;width:max-content}
+body #area .styledZone[data-axis=row],#area #viewtools[data-axis=row] #zoomtools,#area #modebar[data-axis=row] .brushPick,body header .styledZone[data-axis=row]{flex-direction:row!important}
+#area .styledZone[data-axis=column] .split,body header .styledZone[data-axis=column] .split{height:1px;width:20px;margin:3px 0}
+#area #modebar.styledZone .brushPick{flex:none}
+body header .styledZone[data-axis=column]{align-self:flex-start;max-height:70vh}
+#area .styledZone[data-axis=column] button{flex-shrink:0}
+#area #orbitPod.styledZone #orbitHud{width:auto;height:auto;overflow:visible}
+#area #orbitPod.styledZone #orbitHud button{display:flex;min-width:42px;min-height:42px}
+body #area .styledZone button[data-face-axis],body header .styledZone button[data-face-axis],body #area #flip[data-face-axis]{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto!important;gap:4px!important;height:auto!important;width:auto!important;min-width:38px;min-height:38px;max-width:none!important;padding:6px 8px!important;border-radius:17px;white-space:nowrap}
+body #area .styledZone [data-face-axis=row],body header .styledZone [data-face-axis=row],body #area #flip[data-face-axis=row]{flex-direction:row!important}
+body #area .styledZone [data-face-axis=column],body header .styledZone [data-face-axis=column],body #area #flip[data-face-axis=column]{flex-direction:column!important}
+body #area button[data-caption]::after,body header button[data-caption]::after{content:attr(data-caption);position:static;font-size:11px;line-height:1.15;border:none}
+body #area .styledZone button[data-face-axis] span,body header .styledZone button[data-face-axis] span{display:inline-block!important}
+body.customizing #area .editingZone{touch-action:none}
+
+
+#stage .shell.simpleRim path:not(:first-child){display:none}
+
+/* The visible mark tracks the card. The touch surface has a gentler minimum. */
+#stage .portGrip::before{transform:scale(var(--portZoom,1));transition:background .12s}
+#stage .portGrip:is(:hover,:focus-visible)::before,#stage.wiring .portGrip::before{transform:scale(calc(1.1 * var(--portZoom,1)))}
+#drawer .prefSlider[data-rate] small{min-width:52px;color:var(--ink);font-weight:550}
+#drawer .prefSlider[data-rate] input{flex:1;min-width:40px;max-width:48%}
+#drawer .spatialHelp{margin:4px 2px 10px;line-height:1.5}
+html[data-performance3d=true] #stage .card,
+html[data-performance3d=true] #stage .card .backPanel,
+html[data-performance3d=true] #stage .card .caption,
+html[data-performance3d=true] #stage .card .textInk{
+ box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+}
+html[data-performance3d=true] :is(#sphere,#wires,#stage .pic,#stage .shell){filter:none!important}
+html[data-performance3d=true] #stage .card .pic{transition:none!important}
+html[data-motion=true] :is(#menu,#modebar,#modal):not([hidden]){animation-duration:calc(.32s / var(--motion-rate,1))}
+html[data-motion=true] #flip{transition-duration:calc(.28s / var(--motion-rate,1))}
+html[data-motion=true] #drawer .switched i:before{animation-duration:calc(.22s / var(--motion-rate,1))}
+body .memoStrip.float{
+ position:fixed;z-index:74;display:flex;flex-direction:column;gap:5px;align-items:stretch;
+ border-radius:17px;padding:9px 10px 7px;box-sizing:border-box;line-height:1.45;
+ border:1px solid var(--line);color:var(--ink);background:var(--panel);
+ box-shadow:0 3px 15px #10152214,0 1px 3px #10152210;
+ touch-action:auto;overscroll-behavior:contain;animation:none
+}
+html[data-glass=true]:not([data-contrast=true]) body .memoStrip.float{background-color:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+body .memoStrip :is(.memoRead,.memoEditor){
+ display:block;box-sizing:border-box;margin:0;resize:none;border:0;border-radius:10px;
+ font:inherit;font-size:15px;line-height:1.48;letter-spacing:normal;color:var(--ink);background:transparent;
+ padding:6px 8px;outline:none;min-height:36px;max-height:var(--memo-room,220px);overflow:auto;
+ white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;touch-action:pan-y;overscroll-behavior:contain
+}
+body .memoStrip .memoEditor{background:var(--shade);width:100%;height:76px;max-height:min(76px,var(--memo-room,220px));font-size:16px;box-shadow:none}
+body .memoStrip .memoEditor:focus{box-shadow:inset 0 0 0 1px var(--line)}
+body .memoStrip .memoRail,body .memoStrip .memoOwner{display:flex;gap:4px;align-items:center;font-size:13px;line-height:1.1;color:var(--muted)}
+body .memoStrip .memoOwner{margin-right:auto;padding-left:5px;min-width:0}
+body .memoStrip .memoRail button{min-height:32px;min-width:42px;border-radius:16px;padding:4px 8px;font-size:14px}
+body .memoStrip .memoOK{background:var(--ink);color:var(--panel);min-width:56px!important;font-weight:550}
+body .memoStrip .memoClear{color:var(--muted)}
+body .memoStrip button[hidden]{display:none}
+@media(pointer:coarse){body .memoStrip .memoRail button{min-height:36px;border-radius:19px}}
+@media(max-height:320px){body .memoStrip .memoEditor{height:55px}body .memoStrip.float{padding:5px 7px;gap:3px}}
+body .memoStrip.shortMemo .memoEditor{height:53px}
+body.memoTucked #area :is(#viewtools,#history,#flip){visibility:hidden}
+body .memoStrip.shortMemo.float{padding:6px 9px 5px;gap:3px}
+
+#stage .card.pen.inkAway,#stage .card.pen.inkAway *{visibility:hidden!important;pointer-events:none!important}
+
+#stage.wheelPlane #cards,#stage.wheelPlane #wires{overflow:visible;transform-origin:0 0;will-change:transform}
+#drawer .lineFields .linePaint{grid-column:1/-1;justify-content:space-between;gap:10px}
+#drawer .linePaint .line{gap:9px}
+#drawer .linePaint .colorCode{display:flex;align-items:center;gap:2px;color:var(--muted);background:var(--soft);border-radius:9px;padding:0 9px;min-height:32px;font:14px monospace}
+#drawer #lineHex{font:inherit;width:7ch;padding:0;background:none;border:0;min-height:28px;height:28px;color:var(--body)}
+#drawer .lineSwatch{display:flex;cursor:pointer;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:3px}
+#drawer #lineColor{display:block;appearance:none;width:26px;height:26px;border:0;border-radius:7px;overflow:hidden;padding:0;cursor:pointer}
+#drawer #lineColor::-webkit-color-swatch-wrapper{padding:0}
+#drawer #lineColor::-webkit-color-swatch{border:0;border-radius:7px}
+#drawer [data-a=autoLineColor]{white-space:nowrap;font-size:13px;padding:4px}
+#drawer [data-a=autoLineColor][aria-pressed=true]{color:var(--muted)}
+#stage .card.image .cardContent{position:relative}
+#stage .card.image .imageWindow{position:absolute;pointer-events:none;overflow:hidden;border-radius:13px;border:1px solid var(--line);background:var(--surface)}
+html[data-card-glass=true] #stage .card.image .imageWindow{background-color:var(--shade)}
+#stage .imageWindow canvas{position:absolute;pointer-events:none}
+#stage .card.image .pic.tiled{opacity:0!important}
+#stage .card.largeSurface,#stage .card.largeSurface :is(.pic,.cardContent,.backPanel){animation:none!important;transition:none!important}
+html[data-card-glass=true] #stage .card.largeSurface .backPanel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+

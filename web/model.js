@@ -3,6 +3,8 @@ const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).s
 const names={plain:'文本',select:'选择',hand:'抓手',note:'笔记',list:'清单',image:'图片',link:'链接',pen:'批注',group:'分组',connect:'连线',goal:'目标',file:'文件',bars:'柱状图',pie:'饼状图',table:'表格',module:'收纳模块',progress:'进度条',insert:'插入'}
 const colors=['#ffffff','#ebe7ff','#ddecff','#d9f5ec','#fff2c7','#ffe3d4','#ffe1ee']
 const inks=['#38364a','#7354f6','#3083db','#12a889','#ee972e','#f06977']
+// Numerical guard for very distant boards. The actual zoom floor comes from the visible cards.
+const VIEW_EPS=1e-6
 const clamp=(v,low,high)=>Math.max(low,Math.min(high,v))
 const val=(v,lo,hi,fallback=0)=>Number.isFinite(+v)?clamp(+v,lo,hi):fallback
 const bound=v=>val(v,-1e6,1e6)
@@ -16,9 +18,9 @@ const lookup=(b,id)=>b.items.find(n=>n.id===id)
 const urlOf=s=>{try{if(!s.trim())return '';let u=new URL(/^[a-z][\w+.-]*:/i.test(s.trim())?s.trim():'https://'+s.trim());return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 function titleOf(n){
  if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||'未命名清单'
- if(n.type==='plain')return n.text.trim().split('\n')[0].slice(0,55)||'文本卡片'
+ if(n.type==='plain')return n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||'文本卡片'
  if(n.type==='image'&&!(typeof prefs==='function'&&typeof data!=='undefined'&&prefs()?.imageNames))return '图片'
- return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.split('\n')[0].slice(0,45)||'文字批注':n.kind==='marker'?'荧光批注':'手绘批注'):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:'未命名'+names[n.type])}
+ return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.slice(0,45).split('\n',1)[0]||'文字批注':n.kind==='marker'?'荧光批注':'手绘批注'):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:'未命名'+names[n.type])}
 function depends(b,n,id,seen=new Set()){
  if(!n||seen.has(n))return false
  if(n.id===id)return true
@@ -61,6 +63,14 @@ function cloneBoard(b){
  copy.marks=(copy.marks||[]).map(m=>({...m,owner:ids.get(m.owner)||''}))
  for(const n of copy.items){n.id=ids.get(n.id);
    n.parent=ids.get(n.parent)||null;n.box=ids.get(n.box)||null
+   if(n.lastInkOwner){
+     const owner=ids.get(n.lastInkOwner)
+     if(owner)n.lastInkOwner=owner;else delete n.lastInkOwner
+   }
+   if(n.inkOwner){
+     n.inkOwner=ids.get(n.inkOwner)||''
+     if(!n.inkOwner)delete n.inkOffset
+   }
    n.conditionOf=ids.get(n.conditionOf)||null
    if(n.chartLinks)n.chartLinks=n.chartLinks.map(id=>ids.get(id)||'')
    n.rows.forEach(r=>{if(r.ref)r.ref=ids.get(r.ref)||'';if(r.cardId)r.cardId=ids.get(r.cardId)||''})}
@@ -72,7 +82,7 @@ function imported(raw){
  return raw.boards.map(src=>{
    const b=fresh(String(src.title||'未命名画布'))
    const v=src.view||{}
-   Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,.06,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
+   Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,VIEW_EPS,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
    const ids=new Set()
    b.items=src.items.map(t=>{
      if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','progress'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
@@ -80,6 +90,7 @@ function imported(raw){
      const n=make(t.type,bound(t.x),bound(t.y))
      if(t.size&&t.type!=='pen'&&t.type!=='group')n.size={w:val(t.size.w,130,6000,274),h:val(t.size.h,56,6000,155)}
      n.id=t.id;n.shift=val(t.shift,-50,50);n.z=Math.round(val(t.z,-5,5));n.color=Math.round(val(t.color,0,6))
+     if(t.manualSize&&(t.type==='group'||t.type==='pen'))n.manualSize=true
      n.h=val(t.h,1,1e5,410);n.w=val(t.w,1,1e5,620)
      for(let k of ['title','text','url','filename','parent','memo'])n[k]=String(t[k]||'')
      if(n.type==='image'||n.type==='file'){
@@ -105,7 +116,11 @@ function imported(raw){
      }
      if((n.type==='bars'||n.type==='pie')&&Array.isArray(t.chartLinks))n.chartLinks=n.cells.map((_,i)=>String(t.chartLinks[i]||''))
      if(n.type==='pen'){
-       n.kind=['marker','text'].includes(t.kind)?t.kind:'pen'
+       n.kind=['marker','text','arrow','line','rect','ellipse','triangle','diamond','doubleArrow'].includes(t.kind)?t.kind:'pen'
+       if(t.inkBack===true&&t.inkOwner)n.inkBack=true
+       if(typeof t.lastInkOwner==='string')n.lastInkOwner=t.lastInkOwner
+       if(typeof t.inkOwner==='string')n.inkOwner=t.inkOwner
+       if(n.inkOwner&&t.inkOffset)n.inkOffset={x:bound(t.inkOffset.x),y:bound(t.inkOffset.y),z:val(t.inkOffset.z,-100,100)}
        n.autoText=!!t.autoText;n.pathW=val(t.pathW,.01,1e6,n.w);n.pathH=val(t.pathH,.01,1e6,n.h)
        n.paths=t.paths.map(p=>[bound(p[0]),bound(p[1])])
        n.ink=inks.includes(t.ink)?t.ink:inks[0];n.line=val(t.line,.01,1500,3)
@@ -123,6 +138,15 @@ function imported(raw){
      }
    }
    for(const n of b.items){
+     if(n.lastInkOwner){
+       const last=lookup(b,n.lastInkOwner)
+       if(!last||last.type==='pen'||n.inkOwner)delete n.lastInkOwner
+     }
+     if(n.inkOwner){
+       const owner=lookup(b,n.inkOwner)
+       if(!owner||owner.type==='pen'||n.box){n.inkOwner='';delete n.inkOffset}
+       else n.parent=null
+     }
      if(!packed.has(n.id))n.conditionOf=null
      if(n.conditionOf)n.box=n.parent=null
      if(n.type==='group'||n.type==='module'||lookup(b,n.box)?.type!=='module')n.box=null
@@ -149,13 +173,14 @@ function cleanLine(raw){
  for(const [key,values] of Object.entries({direction:['forward','reverse','both','none'],pattern:['solid','dash','dot'],route:['curve','straight','elbow']})){
    if(values.includes(l[key]))out[key]=l[key]
  }
+ if(typeof l.color==='string'&&/^#[0-9a-f]{6}$/i.test(l.color))out.color=l.color.toLowerCase()
  if(Number.isFinite(l.width))out.width=val(l.width,1,8,2.5)
  return out
 }
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-function camera(v,width,height,reverse=false){
+function camera(v,width,height,reverse=false,minFocal=0){
  const a=v.three?v.yaw:0,b=v.three?v.pitch:0,A=Math.cos(a),B=Math.sin(a),C=Math.cos(b),D=Math.sin(b)
- const scale=v.s,focal=Math.max(1450,1.65*Math.max(width,height))
+ const scale=v.s,focal=Math.max(minFocal,1450,1.65*Math.max(width,height))
  const cx=width/2,cy=height/2,cz=v.three?v.cz||0:0,ox=v.x,oy=v.y
  // Rotate rigidly with the board. The far face has the opposite normal.
  const doubleSided=!!(v.three&&!v.front&&v.backs!==false)
@@ -177,7 +202,7 @@ function camera(v,width,height,reverse=false){
    return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
      const x=i*w*scale/2,y=j*h*scale/2,rz=-bx*x,d=p.d+by*y+ay*rz
      const k=focal/Math.max(1,focal-d)
-     return {x:cx+(p.dx+ax*x)*k,y:cy+(p.dy+ay*y-by*rz)*k}
+     return {x:cx+(p.dx+ax*x)*k,y:cy+(p.dy+ay*y-by*rz)*k,s:scale*k}
    })
  }
  // Invert on a plane parallel to the screen. This remains valid edge-on.
@@ -191,6 +216,6 @@ function camera(v,width,height,reverse=false){
    const d=scale*(z-cz-p)/k
    return atDepth(x,y,d<focal*.86&&d>-focal*3?d:0)
  }
- return {project,unproject,atDepth,corners,focal,cx,cy,cz,tiltX,tiltY,doubleSided,eyeZ,
-   opposite:()=>camera(v,width,height,!reverse)}
+ return {project,unproject,atDepth,corners,scale,focal,cx,cy,cz,tiltX,tiltY,doubleSided,eyeZ,
+   opposite:()=>camera(v,width,height,!reverse,minFocal)}
 }

@@ -1,7 +1,7 @@
 'use strict'
 // Only real pointer taps are guarded. The browser still performs the final
 // click so Android file pickers and keyboard activation keep user activation.
-const dockButtons='#history button[data-a],#toolbar button[data-a],#selection button[data-a],#modebar button:is([data-a=delete],[data-a=duplicate])'
+const dockButtons='#history button[data-a],#toolbar button[data-a],#selection button[data-a],#multiTools button:is([data-a=delete],[data-a=duplicate])'
 const dockButtonAt=target=>target?.closest?.(dockButtons)
 const dockTouch=e=>e.pointerType==='touch'||e.pointerType==='pen'||!!e.sourceCapabilities?.firesTouchEvents
 const dockDragThreshold=e=>dockTouch(e)?14:8

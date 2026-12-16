@@ -39,7 +39,10 @@
       <svg id="stroke" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="marquee" hidden></div>
     </div>
-    <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动旋转，点击坐标轴切换视角" hidden></canvas>
+    <div id="orbitPod" hidden>
+      <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动旋转，点击坐标轴切换视角"></canvas>
+      <div class="float" id="orbitHud"><button data-a="spin" aria-label="自动环绕" aria-pressed="false" title="自动环绕"></button></div>
+    </div>
     <button class="float" id="flip" data-a="flip" aria-label="切换到 3D"></button>
     <section id="welcome" hidden>
       <div class="art"><img src="layers.svg" alt="" draggable="false"></div>
