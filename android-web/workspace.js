@@ -2,21 +2,13 @@
 'use strict'
 let editor=null,menuPosition=null,requestPicture=false,rightOrbit=false,noMenuBefore=0,brush='pen',dragPanel=null
 const finePointer=()=>matchMedia('(pointer:fine)').matches
-Object.assign(icons,{
- tune:'M4 7h5m5 0h6M4 17h10m5 0h1M9 4h5v6H9zM14 14h5v6h-5Z',
- marker:'m6 14 10-11 5 5-11 10-4-4Zm1 1-4 4h6l1-2M4 22h15',
- text:'M4 8V4h16v4M12 4v16M8 20h8',
- eraser:'M3 13 14 2l8 8-11 11H9l-6-6Zm4-4 8 8m-5 4h11',
- hidden:'M3 3l18 18M9 5Q16 3 22 12l-3 4M6 6l-4 6q6 10 15 6m-8-8q-1 6 5 5',
- point:'M12 5v14M5 12h14'
-})
 function boardMenu(x,y){
  stopOrbit();changeMode('select')
  menuPosition=localPoint({clientX:x,clientY:y})
  menuCard='board';clickedMenu='';menu.className='float context'
  menu.innerHTML=`<div class="menuTitle">${ic('plane',18)}画布${btn('dismiss','close','关闭菜单')}</div>`+
- item('arrange','arr','一键整理','title="整理整张画布"')+item('fit','fit','适应画布')+divider+
- item('fromHere','plain','添加文本','data-type="plain"')+item('fromHere','image','导入图片','data-type="image"','accentAction')+item('fromHere','note','添加笔记','data-type="note"')+item('fromHere','goal','新建目标','data-type="goal"')+item('annotate','pen','自由批注')+divider+insertItems()
+ item('selectAll','selectAll','全选')+item('arrange','arr','一键整理','title="整理整张画布"')+item('fit','fit','全局预览')+divider+
+ item('fromHere','plain','添加文本','data-type="plain"')+item('fromHere','image','导入图片','data-type="image"','accentAction')+item('fromHere','note','添加笔记','data-type="note"')+item('fromHere','goal','新建目标','data-type="goal"')+item('annotate','pen','自由批注')+divider+insertItems(true)
  menu.hidden=false;positionMenu(x,y)
 }
 function resetFloat(){
@@ -99,13 +91,10 @@ async function detectPicture(f){
 function revealNew(n){
  const p=positions.get(n.id)
  if(!p)return
- const el=elements.get(n.id),w=stage.clientWidth,h=stage.clientHeight
- if(p.x<Math.min(w/2,el.offsetWidth*p.s/2)||p.x>w-Math.min(w/2,el.offsetWidth*p.s/2)||p.y<74||p.y>h-115)focusOn(n)
+ if(!cornersInside(p.corners,editRoom()))focusOn(n)
 }
-const grip=`<span class="resizeGrip" title="拖动调整卡片尺寸，双击恢复" aria-label="调整卡片尺寸"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 13 13 3M9 13l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>`
+const grip=`<span class="resizeGrip" title="拖动调整卡片尺寸，双击恢复" aria-label="调整卡片尺寸">${ic('resizeGrip',16)}</span>`
 function writable(k,v,hint,cls=''){
- const count=longTextCount(v)
- if(count)return foldedText(count)
  return `<span class="write ${cls}" data-write="${k}" data-hint="${esc(hint)}" title="先选中卡片，再点击编辑">${esc(v)}</span>`
 }
 function rowHtml(p,i,n){
@@ -116,29 +105,28 @@ function rowHtml(p,i,n){
  return conditionRow(p,i,n,content)
 }
 function cardBody(n,memo){
+ if(n.type==='board')return boardFace(n)
  const t=n.type,title=writable('title',n.title,'未命名'+names[t])
  if(t==='group')return `<div class="caption"><i class="dragTag">${ic('sixDots',17)}</i>${ic('group',17)}${title}</div>`+grip
  if(t==='pen')return penBody(n)
- if(t==='plain')return `<div class="cardContent"><div class="inside"><i class="dragTag" aria-label="拖动卡片">${ic('sixDots',17)}</i>${writable('text',n.text,'输入文字','bodyText')}</div></div>`+grip
+ if(t==='plain')return `<div class="cardContent"><div class="inside"><i class="dragTag" aria-label="拖动卡片">${ic('sixDots',17)}</i>${showBody(n)}</div></div>`+grip
  let body=`<div class="ctitle"><i class="dragTag" title="拖动卡片" aria-label="拖动卡片">${ic('sixDots',18)}</i>${ic(t,18)}${title}</div>`
  if(t==='progress')body+=progressControl(n,-1,n.progress||0)
- const block=largeBlockCount(n)
- if(n.cells)body+=block?foldedText(block):dataBody(n)
+ if(n.cells)body+=dataBody(n)
  if(t==='module')body+=boxBody(n)
  if(t==='goal'||t==='list'){
    const m=metrics(b,n,memo)
    body+=t==='goal'?donut(m)+goalControls(n,m):m.parts.length?`<div class="spread block"><span class="tiny">${m.count} / ${m.parts.length} 项已完成</span><b class="tiny">${ratioStr(m.value)}</b></div>`+progress(m):''
-   if(block)body+=foldedText(block)
-   else body+=`<div class="rows">${m.parts.map((p,i)=>rowHtml(p,i,n)).join('')}</div>`+
+   body+=`<div class="rows">${m.parts.map((p,i)=>rowHtml(p,i,n)).join('')}</div>`+
    `<div class="miniActions">${action('newTask','plus',t==='goal'?'添加必要条件':'添加清单项','textbtn',`data-id="${n.id}"`)}${t==='goal'?conditionTools(n)+btn('details','tune','条件设置','iconbtn',`data-id="${n.id}"`):''}</div>`
  }
  if(t==='link'){
-   const url=longTextCount(n.url)?'':urlOf(n.url)
+   const url=urlOf(n.url)
    body+=`<div class="quickLink">${writable('url',n.url,'输入网址')}${url?`<a href="${esc(url)}" aria-label="打开链接" rel="noopener noreferrer">${ic('link',16)}</a>`:''}</div>`
  }
  if(t==='file')body+=action('download','export','下载文件','textbtn',`data-id="${n.id}"`)
- if(t==='note')body+=writable('text',n.text,'点击输入正文','bodyText')
- const pic=t==='image'?`<img draggable="false" class="pic" decoding="async" alt="${esc(surfaceTitle(n))}">`:''
+ if(t==='note')body+=showBody(n)
+ const pic=t==='image'&&imageHeld(n)?pausedPicture(n):t==='image'?`<img draggable="false" class="pic" decoding="async" alt="${esc(surfaceTitle(n))}">`:''
  if(t==='image'&&!prefs().imageNames)return `<div class="cardContent">${pic}</div><i class="dragTag imageDrag" aria-label="拖动卡片">${ic('sixDots',18)}</i>`+grip
  return `<div class="cardContent">${pic}<div class="inside">${body}</div></div>`+grip
 }
@@ -150,6 +138,8 @@ function inlineRow(n){
 function endTyping(){if(editor)finishInline()}
 function editHere(n,slot,e){
  if(!n||n.type==='pen'&&n.kind!=='text')return
+ if(outlinesOnly())focusOn(n,1)
+ if(n._lazy&&n.type!=='image'&&n.type!=='file'){openDetail(n,()=>editHere(n,slot));return}
  if(n.type==='pen'||n.type==='plain')slot='text'
  if(n.type==='image'&&!prefs().imageNames)return
  if(editor?.n===n&&editor.slot===slot)return
@@ -158,9 +148,7 @@ function editHere(n,slot,e){
  endTyping()
  if(!selected.has(n.id))pickCard(n)
  const card=elements.get(n.id)
- if(b.view.three&&card.querySelector('.textFold')&&!card.querySelector(`[data-write="${slot}"]`)){
-   openFullCard(n);e=null
- }
+ if(card._lite||n.text?.length>4096)revealBody(n,true)
  const el=card.querySelector(`[data-write="${slot}"]`)
  if(!el)return
  const [field,idx,col]=slot.split('-'),cell=field==='cell',key=cell?+col:field,obj=cell?n.cells[+idx]:idx===undefined?n:n.rows[+idx],numeric=['now','total'].includes(key),chartVal=cell&&n.type!=='table'&&key===1
@@ -209,6 +197,7 @@ function editHere(n,slot,e){
    if(key!=='text')value=value.replace(/\n/g,' ')
    remember(el)
    obj[key]=numeric?num(value):value
+   if(n.type==='board'&&key==='title')updateChildName(n)
    card._last=null
    if(chartVal||cell&&n.type!=='table')updatePlot(n,card)
    if(numeric){
@@ -256,6 +245,10 @@ function finishInline(revert=false){
  const {n,obj,el,key,orig,card}=editor
  editor=null;el.onblur=el.oninput=el.onkeydown=el.onpaste=null
  if(revert)obj[key]=orig
+ if(key==='title'){
+   if(n.type==='board'){updateChildName(n,true,!revert&&orig!==n.title);card._last=null}
+   else if(!revert&&orig!==n.title&&n.title){nameNewCard(n,titlePool(b,n.id));card._last=null}
+ }
  el.removeAttribute('contenteditable');el.removeAttribute('role');el.removeAttribute('aria-label')
  el.textContent=String(obj[key]??'')
  document.body.classList.remove('writing');$('#finishText').hidden=true
@@ -278,19 +271,20 @@ function planeAt(cam,center,s,w,h){
  const X={x:ax*s,y:by*bx*s,z:-ay*bx*s},Y={x:0,y:ay*s,z:by*s}
  function offset(u,v){return {x:X.x*u+Y.x*v,y:X.y*u+Y.y*v,z:X.z*u+Y.z*v}}
  function screen(u,v){
-   const d=offset(u-w/2,v-h/2),z=center.d+d.z,k=cam.focal/Math.max(1,cam.focal-z)
+   const d=offset(u-w/2,v-h/2),z=center.d+d.z,k=cam.factorAt(z)
    return {x:cam.cx+(center.dx+d.x)*k,y:cam.cy+(center.dy+d.y)*k,dx:center.dx+d.x,dy:center.dy+d.y,d:z,s:k*s}
  }
  function local(p){
    const k=(p.x-cam.cx)/cam.focal,l=(p.y-cam.cy)/cam.focal
    const A=X.x+k*X.z,B=Y.x+k*Y.z,C=X.y+l*X.z,D=Y.y+l*Y.z
-   const u=k*(cam.focal-center.d)-center.dx,v=l*(cam.focal-center.d)-center.dy
+   const dist=1-center.d/cam.focal
+   const u=(p.x-cam.cx)*dist-center.dx,v=(p.y-cam.cy)*dist-center.dy
    const det=A*D-B*C
    if(Math.abs(det)<s*s*.03)return {x:w/2+(p.x-center.x)/center.s,y:h/2+(p.y-center.y)/center.s}
    return {x:w/2+(u*D-B*v)/det,y:h/2+(A*v-u*C)/det}
  }
  function moved(dw,dh){
-   const d=offset(dw/2,dh/2),z=center.d+d.z,k=cam.focal/Math.max(1,cam.focal-z)
+   const d=offset(dw/2,dh/2),z=center.d+d.z,k=cam.factorAt(z)
    return cam.atDepth(cam.cx+(center.dx+d.x)*k,cam.cy+(center.dy+d.y)*k,z)
  }
  return {screen,local,moved,w,h}
@@ -298,8 +292,8 @@ function planeAt(cam,center,s,w,h){
 function planeFor(n,cam=cameraNow){
  const el=elements.get(n.id)
  const p=positions.get(n.id),face=p.back||p.inkBack?cam.opposite():cam
- const plane=planeAt(freeInk(n)?{...cam,tiltX:0,tiltY:0}:face,p.surface||p,b.view.s,el.offsetWidth,el.offsetHeight)
- if(n.inkOwner){
+ const plane=planeAt(freeInk(n)?cam.inkPlane():face,p.surface||p,b.view.s,el.offsetWidth,el.offsetHeight)
+ if(flatCard(n)){
    const x=n.x,y=n.y,z=depth(n)
    plane.moved=(dw,dh)=>({x:x+dw/2,y:y+dh/2,z})
  }else if(p.back){
@@ -349,7 +343,7 @@ function growCard(g,p){
  g.w=w;g.h=h
  const mid=origin.moved(w-origin.w,h-origin.h)
  n.x=bound(mid.x);n.y=bound(mid.y)
- if(b.view.three&&b.view.gap>0&&!n.parent)n.shift=clamp(mid.z/b.view.gap-n.z,-50,50)
+ if(b.view.three&&b.view.gap>0&&!n.parent&&n.type==='pen')n.shift=clamp(mid.z/b.view.gap-n.z,-50,50)
  if(n.type==='group'||n.type==='pen'){
    n.w=w;n.h=h;n.autoText=false;n.manualSize=true
  }else{
@@ -360,7 +354,9 @@ function growCard(g,p){
 }
 function endResize(g){
  const n=g.node,now=performance.now()
+ let resolve=g.changed
  if(g.changed&&g.w===g.plane.w&&g.h===g.plane.h){
+   resolve=false
    // Reversing all steps also restores automatic sizing.
    for(const k of ['size','shift','manualSize','autoText'])if(!(k in g.startCard))delete n[k]
    Object.assign(n,g.startCard)
@@ -370,7 +366,9 @@ function endResize(g){
    Object.assign(b.view,canvasFrame(g.view));controls();renderCards()
  }
  if(!g.moved&&lastGrip?.id===n.id&&now-lastGrip.time<350&&n.type!=='group'&&n.type!=='pen'){
-   remember();delete n.size;renderCards();lastGrip=null
+   remember();delete n.size;renderCards();lastGrip=null;resolve=true
  }else lastGrip=g.moved?null:{id:n.id,time:now}
- delete elements.get(n.id).dataset.measure;layout();save()
+ delete elements.get(n.id).dataset.measure
+ if(resolve&&b.view.three)separateCards([n])
+ layout();save()
 }

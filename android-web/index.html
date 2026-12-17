@@ -8,12 +8,15 @@
 <title>叠境 · 目标画布</title>
 
 
-<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="icon" href="icon192.png" type="image/png">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="new.css"><link rel="stylesheet" href="features.css"><link rel="stylesheet" href="charts.css"><link rel="stylesheet" href="conditions.css"><link rel="stylesheet" href="toolbar.css"><link rel="stylesheet" href="context.css"><link rel="stylesheet" href="interface.css"></head>
+<link rel="stylesheet" href="new.css"><link rel="stylesheet" href="features.css"><link rel="stylesheet" href="charts.css"><link rel="stylesheet" href="conditions.css"><link rel="stylesheet" href="toolbar.css"><link rel="stylesheet" href="context.css"><link rel="stylesheet" href="interface.css"><link rel="stylesheet" href="directory.css">
+<link rel="stylesheet" href="ui.css">
+</head>
 <body>
 <header>
-  <div class="documentPill"><div class="brand"><img src="mark.svg" alt=""><strong>叠境</strong></div><i class="split"></i>
+  <div class="documentPill"><div class="brand"><img src="icon192.png" alt=""><strong>叠境</strong></div><i class="split"></i>
+  <button id="upBoard" data-a="upBoard" hidden></button>
   <button class="doc" data-a="boards" aria-label="管理画布"><span id="boardname">未命名画布</span><i data-i="down"></i></button>
   <button id="saved" data-a="storage" aria-label="存储状态" title="自动保存在本机"></button>
   </div>
@@ -32,13 +35,15 @@
       <svg id="stroke" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="marquee" hidden></div>
     </div>
+    <div id="uiPlane">
+    <button id="photoStatus" class="float" type="button" hidden data-a="photoSettings" aria-label="查看已暂停的图片和画布设置"><i data-i="image"></i><span></span></button>
     <div id="orbitPod" hidden>
       <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动旋转，点击坐标轴切换视角"></canvas>
       <div class="float" id="orbitHud"><button data-a="spin" aria-label="自动环绕" aria-pressed="false" title="自动环绕"></button></div>
     </div>
     <button class="float" id="flip" data-a="flip" aria-label="切换到 3D"></button>
     <section id="welcome" hidden>
-      <div class="art"><img src="layers.svg" alt="" draggable="false"></div>
+      <div class="art"><img src="layers.png" alt="" draggable="false"></div>
       <h1>从一张空白画布开始</h1>
       <p id="intro">双击空白处添加文本，或从下方工具栏拖入内容</p>
       <div class="actions">
@@ -60,8 +65,9 @@
         <button id="percent" data-a="resetzoom" title="还原缩放">100%</button>
         <button data-i="plus" data-a="in" title="放大"></button>
         <i class="split"></i>
-        <button data-i="fit" data-a="fit" title="适应画布 (F)"></button>
+        <button data-i="fit" data-a="fit" title="缩放至全部卡片，再点查看缩略图"></button>
       </div>
+    </div>
     </div>
   </section>
   <aside id="drawer" hidden></aside>
@@ -87,5 +93,15 @@
 <script src="wires3d.js"></script>
 <script src="interface.js"></script>
 <script src="dockguard.js"></script>
+<script src="vault.js"></script>
+<script src="detail.js"></script>
+<script src="photo-cache.js"></script>
+<script src="tree.js"></script>
+<script src="atlas.js"></script>
+<script src="grid-plane.js"></script>
+<script src="spacing.js"></script>
+<script src="capacity.js"></script>
+<script src="branch-restore.js"></script>
+<script src="renderer.js"></script>
 <script src="app.js"></script>
 </body></html>

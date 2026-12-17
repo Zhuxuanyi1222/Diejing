@@ -12,68 +12,26 @@ let fileRead=false,stored=false,forceLocal=false,ready=false
 const pointers=new Map(),elements=new Map(),positions=new Map()
 let layoutIndex=null
 const here=id=>id?(layoutIndex?layoutIndex.get(id):lookup(b,id)):undefined,current=()=>here(active)
-function toast(msg){clearTimeout(toastTimeout);$('#toast').textContent=msg;$('#toast').hidden=false;toastTimeout=setTimeout(()=>$('#toast').hidden=true,2600)}
+function toast(msg,crowded=false){$('#toast').toggleAttribute('data-crowded',crowded===true);clearTimeout(toastTimeout);$('#toast').textContent=msg;$('#toast').hidden=false;toastTimeout=setTimeout(()=>$('#toast').hidden=true,2600)}
 function storageState(good,title){
  stored=good
- let e=$('#saved');e.classList.toggle('bad',!good);e.innerHTML=ic(good?'saved':'warn',19);e.title=title;e.ariaLabel=title
-}
-function openDB(){
- return new Promise((resolve,reject)=>{
-   const req=indexedDB.open('diejing.workspace',1)
-   req.onupgradeneeded=()=>req.result.createObjectStore('workspace')
-   req.onerror=req.onblocked=()=>reject(req.error)
-   req.onsuccess=()=>resolve(req.result)
- })
-}
-async function load(){
- try{
-   db=await openDB()
-   data=await new Promise((resolve,reject)=>{
-     const req=db.transaction('workspace').objectStore('workspace').get('main')
-     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)
-   })
- }catch{forceLocal=true}
- try{
-   let fallback=JSON.parse(localStorage.getItem('diejing.backup')||'null')
-   if(fallback&&(!data||fallback.time>data.time))data=fallback
- }catch{}
- if(!data?.boards?.length){const board=fresh();data={boards:[board],active:board.id}}
- b=data.boards.find(v=>v.id===data.active)||data.boards[0]
- for(const board of data.boards)for(const n of board.items)migrateNote(n)
- ready=true;applyPrefs();render();if(data.time)storageState(true,'已自动保存在本机');else save()
-}
-// Do not serialize every embedded photo for every wheel or IME event.
-let saveTimer=0
-function deferSave(){
- clearTimeout(saveTimer)
- saveTimer=setTimeout(save,240)
-}
-function flushSave(){if(saveTimer)save()}
-window.addEventListener('pagehide',flushSave)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()})
-function save(){
- if(ready&&b)syncInk()
- clearTimeout(saveTimer);saveTimer=0
- if(!ready)return
- const seq=++writeSeq
- data.time=Date.now()
- function fallback(){
-   if(seq!==writeSeq)return
-   try{localStorage.setItem('diejing.backup',JSON.stringify(data));storageState(true,'已保存在本机')}
-   catch{if(stored||seq===1)toast('本机存储不可用，请及时导出备份');storageState(false,'存储失败，请导出备份')}
+ const e=$('#saved')
+ if(e._good!==good){
+   e._good=good;e.classList.toggle('bad',!good)
+   e.innerHTML=ic(good?'saved':'warn',19)
  }
- if(!db||forceLocal)return fallback()
- try{
-   const tx=db.transaction('workspace','readwrite')
-   tx.objectStore('workspace').put(data,'main')
-   tx.oncomplete=()=>{if(seq===writeSeq)storageState(true,'已自动保存在本机')}
-   tx.onabort=fallback
- }catch{fallback()}
+ if(e.title!==title)e.title=title
+ if(e.getAttribute('aria-label')!==title)e.setAttribute('aria-label',title)
 }
 function snapshot(){return {id:b.id,title:b.title,marks:(b.marks||[]).slice(),items:b.items.map(n=>({...n,cells:n.cells?.map(a=>a.slice()),chartLinks:n.chartLinks?.slice(),rows:n.rows.map(r=>({...r}))})),edges:b.edges.map(e=>({...e}))}}
 function controls(){
- for(const el of $$('[data-a=undo]'))el.disabled=!undoStack.length
- for(const el of $$('[data-a=redo]'))el.disabled=!redoStack.length
+ // Restrict history queries to the docks, independent of the number of cards.
+ for(const bar of [$('#history'),$('#modebar')]){
+   for(const el of bar.querySelectorAll('[data-a=undo],[data-a=redo]')){
+     const disabled=!(el.dataset.a==='undo'?undoStack:redoStack).length
+     if(el.disabled!==disabled)el.disabled=disabled
+   }
+ }
 }
 function remember(field=null){
  if(field&&lastField===field)return
@@ -90,6 +48,7 @@ function historyStep(back=true){
  }
  ;(back?redoStack:undoStack).push(now)
  Object.assign(b,entry);lastField=null
+ for(const n of b.items)if(n.type==='board')updateChildName(n,true)
  selected.clear();if(mode!=='pen')mode='select';source=''
  if(panel==='edit'&&!current())closePanel()
  render();save()
@@ -101,16 +60,12 @@ function showModal(title,body,submit,ok='确定',danger=false){
 }
 modal.onsubmit=e=>{e.preventDefault();const v=modal.querySelector('input,textarea')?.value.trim();if(modalCallback&&modalCallback(v)===false)return;modal.close()}
 modal.onclick=e=>{if(e.target===modal)modal.close()}
-const promptName=(title,value,go)=>showModal(title,`<input placeholder="画布名称" required maxlength="120" aria-label="画布名称" value="${esc(value)}">`,s=>{if(!s)return false;go(s)})
 function confirmAction(title,body,go,ok='删除'){showModal(title,`<p>${body}</p>`,go,ok,true)}
-function activate(board){
- cancelBox(gesture);stopOrbit();endSheet();endTyping();
- b=board;data.active=b.id;undoStack=[];redoStack=[];lastField=null
- selected.clear();mode='select';source='';panel='';active='';filter='all'
- render();save()
-}
 function setBoardName(){
- $('#boardname').textContent=b.title;document.title=b.title+' · 叠境'
+ pathLabel()
+ const label=$('#boardname'),title=b.title+' · 叠境'
+ if(label.textContent!==b.title)label.textContent=b.title
+ if(document.title!==title)document.title=title
 }
 function menuAt(button,html){
  menu.className='float';menuCard=''
@@ -120,30 +75,47 @@ function menuAt(button,html){
  menu.style.top=rect.bottom+9+'px'
 }
 const item=(act,icon,title,extra='',cls='')=>action(act,icon,title,cls,extra)
-function boardsMenu(el){
- menuAt(el,`<div class="flabel">我的画布</div>`+data.boards.map(t=>item('switchBoard','plane',`<span class="ellipsis">${esc(t.title)}</span>${t===b?ic('check',15):''}`,`data-board="${t.id}"`,t===b?'active':'')).join('')+divider+item('newboard','plus','新建画布')+item('rename','pen','重命名当前画布')+item('dupboard','copy','复制当前画布')+item('delboard','trash','删除当前画布','','danger'))
-}
+function boardsMenu(el){directoryMenu(el)}
+let deviceWriteBusy=false
 async function writeToDevice(name,raw,mime){
+ if(deviceWriteBusy){toast('正在导出，请稍候');return}
+ deviceWriteBusy=true
  try{
-   const dataURL = typeof raw==='string' ? raw : await readFile(raw)
-   const start=dataURL.indexOf(',')+1
-   const type=mime||dataURL.slice(5,dataURL.indexOf(';'))
-   if(!start||!window.DeviceFiles.begin(name,type))throw new Error()
-   for(let p=start;p<dataURL.length;p+=131072){
-     if(!window.DeviceFiles.append(dataURL.slice(p,p+131072)))throw new Error()
-     if((p-start)%2097152===0)await new Promise(r=>setTimeout(r,0))
+   const device=window.DeviceFiles
+   if(typeof raw==='string'){
+     const start=raw.indexOf(',')+1,type=mime||raw.slice(5,raw.indexOf(';'))
+     if(!start||!device.begin(name,type))throw new Error()
+     for(let p=start;p<raw.length;p+=131072){
+       if(!device.append(raw.slice(p,p+131072)))throw new Error()
+       if((p-start)%2097152===0)await new Promise(r=>setTimeout(r,0))
+     }
+   }else{
+     // An archive can contain many full-resolution attachments. Keep at
+     // most one slice encoded. Only the final slice may have base64 padding.
+     const bytes=3*32768
+     if(!device.begin(name,mime||raw.type||'application/octet-stream'))throw new Error()
+     for(let p=0;p<raw.size;p+=bytes){
+       const chunk=await readFile(raw.slice(p,p+bytes))
+       const start=chunk.indexOf(',')+1
+       if(!start||!device.append(chunk.slice(start)))throw new Error()
+     }
    }
-   if(!window.DeviceFiles.commit())throw new Error()
+   if(!device.commit())throw new Error()
  }catch{toast('无法导出，请检查可用空间后重试')}
+ finally{deviceWriteBusy=false}
 }
 function download(href,name){
  return writeToDevice(name,href,'')
 }
+function deliverFile(file){
+ return writeToDevice(file.name,file,file.type)
+}
 function exportData(){
- const payload=JSON.stringify({app:'diejing',version:1,boards:data.boards})
- return writeToDevice('叠境-'+new Date().toISOString().slice(0,10)+'.json',new Blob([payload],{type:'application/json'}),'application/json')
+ return exportSheets(false)
 }
 function appBack(){
+ if($('#editBoardName')){$('#editBoardName').blur();return true}
+ if(atlas){closeAtlas();return true}
  if(gesture?.type==='box'){cancelBox(gesture);return true}
  if(memoStrip){closeMemo('leave');return true}
  if(editor){endTyping();return true}
@@ -152,45 +124,56 @@ function appBack(){
  if(!menu.hidden){menu.hidden=true;menuCard="";return true}
  if(!ready)return false
  if(panel||mode!=='select'||selected.size||source){changeMode('select');return true}
- return false
+ return goParent()
 }
 $('#restore').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
    const incoming=imported(JSON.parse(await f.text()))
-   showModal('导入画布',`<p>将添加 ${incoming.length} 张画布，并保留现有内容。</p>`,()=>{data.boards.push(...incoming);activate(incoming[0]);toast('已导入画布')},'导入')
+   showModal('导入画布',`<p>将添加 ${incoming.length} 张画布，并保留现有内容。</p>`,async()=>{if(await activate(incoming[0],incoming))toast('已导入画布')},'导入')
  }catch{toast('无法读取，请选择叠境导出的备份')}
 }
-const toolsList=['plain','note','list','image','pen','module','insert','|','goal']
+const toolsList=['plain','note','list','image','pen','board','module','insert','|','goal']
 toolbar.innerHTML=toolsList.map(type=>type==='|'?split:`<button data-a="${type}" aria-label="${type==='image'?'导入图片':type==='pen'?'自由批注':names[type]}" title="${type==='image'?'导入图片':type==='pen'?'自由批注':names[type]}">${ic(type,22)}<span>${names[type]}</span></button>`).join('')
 function toolsState(){
- for(const top of $$('header .end button'))top.setAttribute('aria-pressed',String(panel===top.dataset.a))
+ for(const top of $('header .end').querySelectorAll('button')){
+   const pressed=String(panel===top.dataset.a)
+   if(top.getAttribute('aria-pressed')!==pressed)top.setAttribute('aria-pressed',pressed)
+ }
  const three=b.view.three
  syncViewEffects()
  $('#area').classList.toggle('spatial',three)
  const flip=$('#flip')
- flip.innerHTML=ic(three?'plane':'cube',19)+(three?'2D':'3D')
- flip.title=three?'切换到 2D':'切换到 3D';flip.setAttribute('aria-label',flip.title)
- flip.hidden=!!panel||mode!=='select'||selected.size>1
- toolbar.querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.a===mode))
- stage.className=heldSpace?'hand':mode==='connect'||mode==='follow'?'draw':mode==='pen'?'draw annotating':three?'space3':''
- const bar=$('#modebar'),sp=$('#spatial')
- let info=''
- if(mode==='connect')info='<span>点选另一张卡片建立关系线</span>'
- else if(mode==='follow')info='<span>点选要跟随的卡片</span>'
- else if(mode==='pen')info=brushControls()
- const multi=$('#multiTools')
- if(multi){
-   multi.hidden=!!panel||mode!=='select'||selected.size<2
-   if(!multi.hidden)multi.innerHTML=multiControls(selected.size)
+ if(flip._three!==three){
+   flip._three=three
+   flip.innerHTML=ic(three?'plane':'cube',19)+(three?'2D':'3D')
+   flip.title=three?'切换到 2D':'切换到 3D';flip.setAttribute('aria-label',flip.title)
  }
- bar.innerHTML=info?info+(mode==='pen'?action('stop','check','完成','primary'):action('stop','close','结束','textbtn')):''
- bar.classList.toggle('brushBar',mode==='pen')
- bar.hidden=!info
- sp.hidden=true
- $('#intro').textContent=three?(finePointer()?'右键拖动环绕，中键平移画布':'单指环绕，双指平移或缩放'):(finePointer()?'双击空白处输入文字，或从下方拖入卡片':'双击空白处添加文本，双指缩放画布')
- $('#welcome').hidden=b.items.some(visibleItem)||mode!=='select'
- selectionBar();refreshOrbit();controls();updateLayout();renderPorts()
+ setUiHidden(flip,!!panel||mode!=='select'||selected.size>1)
+ if(toolbar._mode!==mode){
+   toolbar._mode=mode
+   for(const el of toolbar.querySelectorAll('button'))el.classList.toggle('active',el.dataset.a===mode)
+ }
+ const gestureClass=heldSpace?'hand':mode==='connect'||mode==='follow'?'draw':mode==='pen'?'draw annotating':three?'space3':''
+ if(stage.className!==gestureClass)stage.className=gestureClass
+ const bar=$('#modebar'),tool=mode==='pen'?'pen:'+brush:mode
+ if(bar._tool!==tool){
+   bar._tool=tool
+   let info=''
+   if(mode==='connect')info='<span>点选另一张卡片建立关系线</span>'
+   else if(mode==='follow')info='<span>点选要跟随的卡片</span>'
+   else if(mode==='pen')info=brushControls()
+   bar.innerHTML=info?info+(mode==='pen'?action('stop','check','完成','primary'):action('stop','close','结束','textbtn')):''
+   bar.classList.toggle('brushBar',mode==='pen')
+   setUiHidden(bar,!info)
+ }
+ syncMultiBar()
+ setUiHidden($('#spatial'),true)
+ const intro=$('#intro')
+ const hint=three?(finePointer()?'右键拖动环绕，中键平移画布':'单指环绕，双指平移或缩放'):(finePointer()?'双击空白处输入文字，或从下方拖入卡片':'双击空白处添加文本，双指缩放画布')
+ if(intro.textContent!==hint)intro.textContent=hint
+ setUiHidden($('#welcome'),mode!=='select'||b.items.some(visibleItem))
+ selectionBar();refreshOrbit();controls();syncToolbarLayout();renderPorts()
 }
 function changeMode(m){
  if(gesture?.type==='box')cancelBox(gesture)
@@ -199,6 +182,7 @@ function changeMode(m){
  }
  endTyping();stopOrbit();if(m==='pen')b.hideMarks=false;mode=m;source='';wirePoint=null;$('#stroke').innerHTML='';selected.clear()
  closePanel();toolsState();highlight()
+ if(m==='pen')requestLayout()
 }
 const litCards=new Set()
 function highlight(keepPreview=false){
@@ -218,170 +202,6 @@ function donut(m){
  return `<div class="readout"><div class="ring"><svg viewBox="0 0 90 90"><circle cx="45" cy="45" r="38" fill="none" stroke="var(--track)" stroke-width="8"/><circle cx="45" cy="45" r="38" fill="none" stroke="${m.complete?'#23b18a':'var(--ink)'}" stroke-width="8" stroke-linecap="round" pathLength="100" stroke-dasharray="${m.value*100} 100" opacity="${m.value?1:0}"/></svg><b>${per}</b></div><div><strong>${m.complete?'目标已达成':m.parts.length?'还差 '+ratioStr(1-m.value):'待添加条件'}</strong><span>${m.parts.length?m.count+' / '+m.parts.length+' 项已满足'+(m.left?' · 剩 '+m.left+' 项':''):'设置达成目标的必要条件'}</span></div></div>`
 }
 const progress=m=>`<div class="bar"><i style="width:${100*m.value}%;${m.complete?'background:#16b68d':''}"></i></div>`
-function renderCards(){
- syncConditions();syncInk()
- const memo=new Map()
- for(const [id,el] of elements)if(!here(id)){el.remove();clearSolid(id);elements.delete(id)}
- for(const n of b.items){
-   let el=elements.get(n.id)
-   if(!el){el=document.createElement('article');el.dataset.id=n.id;el.tabIndex=0;cards.append(el);elements.set(n.id,el)}
-   el.className='card '+n.type+(n.size?' sized':'')+(n.type==='goal'&&metrics(b,n,memo).complete?' done':'')
-   el.classList.toggle('imageNamed',n.type==='image'&&prefs().imageNames)
-   styleCard(n,el)
-   el.classList.toggle('penText',n.kind==='text');el.hidden=!visibleItem(n)
-   const size=shownSize(n)
-   el.style.width=size?size.w+'px':''
-   el.style.height=n.autoText?'auto':size?size.h+'px':''
-   el._faceTitle=surfaceTitle(n)
-   el.ariaLabel=el._faceTitle+(el.dataset.side?' · 背面':'')
-   if(editor?.n===n)continue
-   el.classList.toggle('hasMemo',!!n.memo?.trim())
-   el.classList.toggle('memoTiny',!!(n.size&&n.size.h<122))
-   const html=cardBody(n,memo)+memoBadge(n)
-   if(el._last!==html){
-     let scroll=el.querySelector('.cardContent')?.scrollTop||0
-     const folded=html.includes('class="textFold"')
-     if(folded&&!el._folded)el._planeScroll=scroll
-     if(!folded&&el._folded){scroll=el._planeScroll||0;delete el._planeScroll}
-     el._folded=folded
-     const prevX=el.querySelector('.dataScroll')?.scrollLeft,plotX=el.querySelector('.plot')?.scrollLeft
-     el.innerHTML=html;el._last=html
-     if(prevX&&el.querySelector('.dataScroll'))el.querySelector('.dataScroll').scrollLeft=prevX
-     if(plotX&&el.querySelector('.plot'))el.querySelector('.plot').scrollLeft=plotX
-     if(scroll&&el.querySelector('.cardContent'))el.querySelector('.cardContent').scrollTop=scroll
-     const pic=el.querySelector('img');if(pic)pic.onload=pic.onerror=updateImage
-   }
-   // Do not rebuild a multi-megabyte data URL for an unrelated edit.
-   if(n.type==='image'){
-     const pic=el.querySelector('img.pic')
-     if(pic&&pic._source!==n.data){pic._source=n.data;pic.src=n.data}
-   }
- }
- if(migrateMarks()){renderCards();save();return}
- $('#welcome').hidden=b.items.some(visibleItem)||mode!=='select'
- highlight();layout()
-}
-
-
-function layerOf(n){return n.parent&&here(n.parent)?here(n.parent).z:n.z}
-function depth(n){const layer=here(n.parent)||n;return b.view.three?(layer.z+(layer.shift||0))*b.view.gap:0}
-function viewNow(){return b.view}
-function cameraLens(v){
- // Prevent oversized cards crossing the camera plane. The rotation-invariant
- // radius keeps the same lens during orbit, for both faces, picking and rims.
- let radius=0
- if(v.three)for(const n of b.items){
-   if(!visibleItem(n)||freeInk(n))continue
-   const size=shownSize(n)
-   if(size)radius=Math.max(radius,Math.hypot(size.w,size.h)/2)
- }
- return radius*2.35
-}
-function cameraForView(){
- const v=viewNow()
- return camera(v,stage.clientWidth,stage.clientHeight,false,cameraLens(v)*v.s)
-}
-let lastGrid='',pendingLayout=0
-function requestLayout(){
- if(!pendingLayout)pendingLayout=requestAnimationFrame(()=>{pendingLayout=0;layout()})
-}
-function drawGrid(cam,width,height){
- const v=viewNow(),low=v.three&&prefs().performance3D&&cameraMoving()
- const d=low?1:Math.min(2,devicePixelRatio||1)
- const stamp=[width,height,d,low,v.grid,v.three,v.s,v.x,v.y,v.cz,v.yaw,v.pitch,cam.focal,paper().dot].join('|')
- if(stamp===lastGrid)return
- lastGrid=stamp
- const ctx=grid.getContext('2d')
- if(grid.width!==Math.round(width*d)||grid.height!==Math.round(height*d)){grid.width=Math.round(width*d);grid.height=Math.round(height*d)}
- if(v.three||!v.grid)grid.style.backgroundImage=''
- if(v.three||grid._spatial){ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,width,height)}
- grid._spatial=!!v.three
- if(!v.grid)return
- const step=gridPitch(v.s)
- const sx=Math.round(v.x/step)*step,sy=Math.round(v.y/step)*step
- if(!v.three){
-   const px=step*v.s
-   grid.style.backgroundImage='radial-gradient(circle,'+paper().dot+' .85px,transparent 1.2px)'
-   grid.style.backgroundSize=px+'px '+px+'px'
-   grid.style.backgroundPosition=(width/2+(sx-v.x)*v.s-px/2)+'px '+(height/2+(sy-v.y)*v.s-px/2)+'px'
-   return
- }
- grid3d(cam,width,height,ctx,step)
-}
-function layout(){
- if(zoomBurst)stopWheel(false)
- if(pendingLayout){cancelAnimationFrame(pendingLayout);pendingLayout=0}
- if(!b||preparingFlight)return
- syncViewEffects()
- layoutIndex=new Map()
- for(const n of b.items)layoutIndex.set(n.id,n)
- try{paintScene()}finally{layoutIndex=null}
- if(memoStrip)queueMemoPosition()
-}
-function paintScene(job=null){
- if(!job){syncInk();followEdge(gesture)}
- const v=viewNow(),cam=cameraNow=job?burstCamera(v,job):cameraForView()
- const width=cam.cx*2,height=cam.cy*2
- drawGrid(cam,width,height)
- const percent=$('#percent'),label=v.s<.01?'<1%':Math.round(v.s*100)+'%'
- if(percent.textContent!==label)percent.textContent=label
- if(v.three){
-   if(!job)drawSphere()
-   const welcome=$('#welcome')
-   if(!welcome.hidden){
-     welcome.style.setProperty('--ax',Math.sin(v.pitch)*32+'deg')
-     welcome.style.setProperty('--ay',Math.sin(v.yaw)*47+'deg')
-   }
- }
- positions.clear()
- const batch=job?job.items:[]
- if(job){
-   for(const row of batch){
-     const {point:p,face}=cardPose(row.n,cam,row.z)
-     row.p=p;row.face=face;presentFace(row.n,row.el,p)
-   }
- }else{
-   for(const [i,n] of b.items.entries()){
-     const el=elements.get(n.id)
-     if(!el)continue
-     const hidden=!visibleItem(n)
-     if(el.hidden!==hidden)el.hidden=hidden
-     if(hidden){resetLargeFace(el);paintSolid(n,el,cam,null,0);continue}
-     const {point:p,face}=cardPose(n,cam,depth(n))
-     presentFace(n,el,p)
-     batch.push({i,n,el,p,face})
-   }
-   // Finish all geometry reads before mutating transforms or SVG paths.
-   for(const row of batch){row.w=row.el.offsetWidth;row.h=row.el.offsetHeight}
- }
- for(const row of batch){
-   if(row.n.type==='image'&&v.three&&!row.picture)measurePicture(row)
- }
- for(const row of batch){
-   const {i,n,el,p,face,w,h}=row
-   if(!el._folded)el._planeHeight=h
-   const solid=solidBounds(n,cam,face,p,w,h)
-   positions.set(n.id,solid)
-   const pts=solid.corners
-   const outside=pts.length>0&&(pts.every(q=>q.x< -96)||pts.every(q=>q.x>width+96)||
-      pts.every(q=>q.y< -96)||pts.every(q=>q.y>height+96))
-   const culled=outside||p.d>=cam.focal*.9
-   el.style.visibility=p.edge||culled?'hidden':'visible'
-   if(culled){
-     resetLargeFace(el)
-     paintSolid(n,el,face,null,0)
-     if(!v.three)el.style.transform='none'
-     continue
-   }
-   const order=flatCard(n)?3000000+2*i:n.type==='group'?2:320000+Math.round(clamp(v.three?solid.d*4:0,-80000,80000))*2+2*i
-   el.style.zIndex=String(order)
-   const interior=limitSurface(row,v)
-   paintSolid(n,el,face,interior?null:p,order,w,h)
-   el.style.left=cam.cx+'px';el.style.top=cam.cy+'px'
-   el.style.transform=faceTransform(row,v,batch.length>=48)
- }
- renderLines(cam);refreshOutlines();renderPorts()
-}
 function focusOn(n,scale){
  const v=b.view
  if(scale)v.s=scale
@@ -393,20 +213,23 @@ function render(){
  setBoardName();renderPanel();renderCards();toolsState()
 }
 function closePanel(reproject=true){
- const clearLine=panel==='line'
+ const clearLine=panel==='line',edit=panel==='edit'
  lineKey='';panel='';active='';lastField=null
  hidePanelWindow()
  highlight()
- if(reproject)layout()
- else if(clearLine)renderLines(cameraNow)
+ if(edit&&reproject)requestLayout()
+ else if(clearLine&&cameraNow)renderLines(cameraNow)
 }
 function openPanel(which,id='',focus='',center=false){
- const before=panelBounds()
+ if($('#toast').hasAttribute('data-crowded'))$('#toast').hidden=true
+ const before=panelBounds(),hadLine=!!lineKey,edit=panel==='edit'
  endTyping();stopOrbit();endSheet();cancelHold();resetFloat()
  if(which!=='line')lineKey=''
  mode='select';source='';selected.clear();panel=which;active=id;lastField=null
  if(which==='overview')filter='all'
- renderPanel(false,before,true);toolsState();highlight();layout()
+ renderPanel(false,before,true);toolsState();highlight()
+ if(edit||which==='edit')requestLayout()
+ else if((hadLine||which==='line')&&cameraNow)renderLines(cameraNow)
  if(focus)focusField(focus)
 }
 function focusField(selector){
@@ -457,9 +280,9 @@ function goalEntries(){
    ${m.parts.filter(p=>!p.complete).map(p=>`<div class="task">${ic(p.r.kind==='ref'?'link':'target',15)}<span class="ellipsis">${esc(p.label)}</span><span class="badge">${esc(gapLabel(p))}</span></div>`).join('')}</button>`
  }).join('')||`<div class="panelEmpty">${ic('target',42)}${goals.length?'没有符合条件的目标':'还没有目标'}</div>`}`
 }
-function results(query=''){
+function results(query='',extra=new Set()){
  const term=query.toLowerCase().trim()
- const found=b.items.filter(n=>!n.conditionOf&&[titleOf(n),n.text,n.memo||'',n.url,...(n.cells?.flat()||[]),...n.rows.map(r=>r.label)].some(v=>v.toLowerCase().includes(term)))
+ const found=b.items.filter(n=>!n.conditionOf&&(extra.has(n.id)||[titleOf(n),n.text,n.memo||'',n.url,...(n.cells?.flat()||[]),...n.rows.map(r=>r.label)].some(v=>v.toLowerCase().includes(term))))
  return found.map(n=>action('follow',n.type,`<span class="ellipsis">${esc(titleOf(n))}</span>`,'entry line',`data-id="${n.id}"`)).join('')||'<p class="sub block">没有匹配的内容</p>'
 }
 function renderPanel(keepScroll=false,before=panelBounds(),opening=false){
@@ -471,7 +294,7 @@ function renderPanel(keepScroll=false,before=panelBounds(),opening=false){
 }
 function paintPanel(keepScroll){
  const n=current(),scroll=keepScroll?$('#panelBody')?.scrollTop:0
- if(!panel||panel==='edit'&&!n){closePanel();return}
+ if(!panel||panel==='edit'&&!n){closePanel(false);return}
  drawer.hidden=false;document.body.classList.add('panel')
  document.body.classList.toggle('detailSheet',panel==='edit')
  document.body.classList.toggle('lineSheet',panel==='line')
@@ -492,7 +315,6 @@ function paintPanel(keepScroll){
 function changeInput(el,finish=false){
  if(handleSettingInput(el,finish))return
  if(el.dataset.pref==='cardLimit'&&!finish){$('#pref-cardLimit').textContent=el.value+' px';return}
- if(el.dataset.pref==='textLimit3D'&&!finish){$('#pref-textLimit3D').textContent=el.value+' 字';return}
  if(el.dataset.pref){setPref(el.dataset.pref,el.value,true);return}
  if(el.id==='lineColor'){setLine('color',el.value,el);return}
  if(el.id==='lineHex'){
@@ -502,16 +324,17 @@ function changeInput(el,finish=false){
    return
  }
  if(el.id==='lineWidth'){setLine('width',+el.value,el);return}
- if(el.id==='query'){$('#results').innerHTML=results(el.value);return}
+ if(el.id==='query'){$('#results').innerHTML=results(el.value);findInBodies(el.value);return}
  if(!drawer.contains(el)||!current())return
  const n=current(),d=el.dataset,v=el.value
  if(!d.field&&!d.key)return
  remember(el)
  if(d.field){
    const k=d.field
-   if(k==='z'){n.z=+v;n.shift=0;$('#zLabel').textContent=v}
+   if(k==='z'){n.manualLayer=true;n.z=+v;n.shift=0;$('#zLabel').textContent=v}
    else if(k==='w'||k==='h'){n[k]=val(v,160,10000,410);if(finish)el.value=n[k]}
    else n[k]=v
+   if(k==='title'&&finish){nameNewCard(n,titlePool(b,n.id));el.value=n.title}
    if(k==='url')$('#urlLink').innerHTML=linkPreview(n)
  }else{
    const r=n.rows[+d.row],k=d.key
@@ -534,7 +357,7 @@ function changeInput(el,finish=false){
  renderCards();save()
 }
 document.addEventListener('input',e=>{if(e.target.tagName!=='SELECT')changeInput(e.target)})
-document.addEventListener('change',e=>{if(e.target.id==='lineHex'||e.target.tagName==='SELECT'||e.target.dataset.pref==='textLimit3D'||e.target.dataset.pref==='cardLimit'||e.target.type==='number'||e.target.dataset?.hex||e.target.dataset?.meter)changeInput(e.target,true)})
+document.addEventListener('change',e=>{if(e.target.dataset.field==='title'||e.target.id==='lineHex'||e.target.tagName==='SELECT'||e.target.dataset.pref==='cardLimit'||e.target.type==='number'||e.target.dataset?.hex||e.target.dataset?.meter)changeInput(e.target,true)})
 drawer.addEventListener('focusout',e=>{if(e.target===lastField)lastField=null})
 function addRow(kind='check',labels=['']){
  const n=current();if(!n)return
@@ -559,12 +382,26 @@ function newPoint(z=0,loc){
 }
 function attachToGroup(n,groups){
  if(n.type==='group'||n.box||n.inkOwner)return
- n.parent=(groups||b.items.slice().reverse()).find(g=>g.type==='group'&&Math.abs(n.x-g.x)<shownSize(g).w/2&&Math.abs(n.y-g.y)<shownSize(g).h/2)?.id||null
+ const pool=groups||b.items.slice().reverse().filter(g=>g.type==='group')
+ if(!pool.length){n.parent=null;return}
+ // A group has its own plane. Intersect the projected center with that
+ // plane before testing its inner bounds, including on the back of a board.
+ const cam=b.view.three&&n.type!=='pen'?cameraNow:null
+ const p=cam?.project(n.x,n.y,depth(n))
+ const place=pos=>{n.x=bound(pos.x);n.y=bound(pos.y)}
+ for(const g of pool){
+   const q=p?dropOnPlane(cam,p.x,p.y,depth(g),n):n
+   const size=shownSize(g)
+   if(Math.abs(q.x-g.x)<size.w/2&&Math.abs(q.y-g.y)<size.h/2){
+     n.parent=g.id;place(q);return
+   }
+ }
+ if(n.parent&&p)place(dropOnPlane(cam,p.x,p.y,(n.z+(n.shift||0))*b.view.gap,n))
+ n.parent=null
 }
-function spawn(type,loc,extras={}){
- const z=type==='group'?0:[0,1,-1,2,-2][b.items.length%5]
- const p=newPoint(z,loc)
- const n={...make(type,p.x,p.y),z,...extras}
+function spawn(type,loc,extras={},allocate=null){
+ const p=newPoint(extras.z??0,loc)
+ const n={...make(type,p.x,p.y),...extras}
  if(type==='group'){
    n.color=1
    const children=b.items.filter(t=>selected.has(t.id)&&t.type!=='group'&&!t.inkOwner)
@@ -576,14 +413,23 @@ function spawn(type,loc,extras={}){
      for(const child of children)child.parent=n.id
    }else for(const t of b.items)if(t.type!=='group'&&!t.parent&&!t.box&&!t.inkOwner&&Math.abs(t.x-p.x)<n.w/2&&Math.abs(t.y-p.y)<n.h/2)t.parent=n.id
  }else attachToGroup(n)
+ if(n.title&&type!=='board')nameNewCard(n,allocate||titlePool(b))
  b.items.push(n);return n
 }
 function add(type,loc,extras){
+ if(type==='board'&&!extras)return createBoardAt(loc)
+ if(countedCard({type})&&!canFitCards(b,1)){
+   if(type==='image'||type==='file'){pendingBox=null;pendingPos=null;requestPicture=false}
+   return
+ }
  if(type==='image'||type==='file'){
    requestPicture=type==='image';pendingPos=loc;$('#upload').accept=type==='image'?'image/*':'';$('#upload').click();return
  }
  endTyping();remember();const n=spawn(type,loc,extras)
- changeMode('select');renderCards();if(snapCard(n))layout();revealNew(n);pickCard(n);save()
+ changeMode('select');renderCards()
+ const snapped=snapCard(n)
+ if(separateCards([n])||snapped)layout()
+ revealNew(n);pickCard(n);save()
  if(!extras)animateEntry(n)
 }
 function readFile(f){
@@ -591,35 +437,74 @@ function readFile(f){
    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)
  })
 }
+async function measureImport(f,mime,item){
+ const check=new Image()
+ let url
+ try{
+   // Decode the original Blob for geometry, then release the decode
+   // source before generating the persistent original-byte data URL.
+   if(f instanceof Blob&&typeof URL.createObjectURL==='function'){
+     url=URL.createObjectURL(f.type===mime?f:f.slice(0,f.size,mime))
+     check.src=url
+   }else{
+     item.data=(await readFile(f)).replace(/^data:[^,]*,/,'data:'+mime+';base64,')
+     check.src=item.data
+   }
+   await check.decode()
+   const w=check.naturalWidth,h=check.naturalHeight
+   item._pixelCount=w*h
+   item._frame={w:274,h:Math.min(430,Math.round(258*h/Math.max(1,w)))+16+(prefs().imageNames?52:0)}
+ }finally{
+   check.removeAttribute('src')
+   if(url)URL.revokeObjectURL(url)
+ }
+}
 async function addFiles(files,loc){
  if(fileRead||!files.length)return
  const board=b,destination=here(pendingBox);pendingBox=null;fileRead=true
  const picturesOnly=$('#upload').accept==='image/*'&&requestPicture
  requestPicture=false
  try{
-   let batch=[]
-   for(const f of files){
-     if(f.size>20*1024*1024){toast('单个文件不能超过 20 MB');continue}
+   // Reject the whole request before reading even the file headers. A
+   // dropped folder can contain hundreds of large full-resolution photos.
+   const eligible=Array.from(files).filter(f=>f.size<=20*1024*1024)
+   if(!canFitCards(board,eligible.length))return
+   if(eligible.length!==files.length)toast('单个文件不能超过 20 MB')
+   const stageImages=!forceLocal&&(eligible.length>=12||eligible.reduce((bytes,f)=>bytes+f.size,0)>=12*1024*1024)
+   let photos=board.items.reduce((k,n)=>k+(n.type==='image'?1:0),0)
+   const batch=[]
+   for(const f of eligible){
+     if(b!==board)return
      const mime=await detectPicture(f)
      const isPic=!!mime
      if(!isPic&&picturesOnly){toast('图片格式不支持，请选择 PNG、JPG、WebP、GIF、BMP 或 AVIF');continue}
-     let data=await readFile(f)
-     if(isPic){
-       data=data.replace(/^data:[^,]*,/,'data:'+mime+';base64,')
-       const check=new Image();check.src=data
-       try{await check.decode()}catch{toast('无法解码图片，请检查图片格式');continue}
+     const item={type:isPic?'image':'file',filename:f.name,title:f.name}
+     // With placeholders enabled, copy overflow sources without allocating a decoder or
+     // object URL. A promoted image receives normal dimensions after load.
+     if(isPic&&(!prefs().imagePlaceholders||photos<photoLimit)){
+       try{await measureImport(f,mime,item)}catch{toast('无法解码图片，请检查图片格式');continue}
      }
-     if(!isPic)data=data.replace(/^data:[^,]*,/,'data:application/octet-stream;base64,')
-     batch.push({type:isPic?'image':'file',filename:f.name,title:f.name,data})
+     if(!item.data)item.data=(await readFile(f)).replace(/^data:[^,]*,/,'data:'+(mime||'application/octet-stream')+';base64,')
+     if(b!==board)return
+     if(isPic)photos++
+     if(isPic&&(stageImages||photos>photoLimit)){
+       try{await stageImportedImage(item,board)}
+       catch{toast('本批图片未导入，请检查可用存储空间');return}
+     }
+     batch.push(item)
    }
-   if(!batch.length||b!==board)return
+   // The user may have added a card or changed the cap while decoding.
+   if(!batch.length||b!==board||!canFitCards(board,batch.length))return
    remember()
-   const made=batch.map((t,i)=>spawn(t.type,loc?{x:loc.x+(i%3)*312*b.view.s,y:loc.y+Math.floor(i/3)*450*b.view.s}:null,t))
+   const allocate=titlePool(b)
+   const made=batch.map((t,i)=>spawn(t.type,loc?{x:loc.x+(i%3)*312*b.view.s,y:loc.y+Math.floor(i/3)*450*b.view.s}:null,t,allocate))
    if(destination&&here(destination.id)){rememberBox(made,destination);return}
-   changeMode('select');renderCards();save()
-   if(prefs().snap){for(const n of made)snapCard(n);layout();save()}
-   if(made.length>1)fit()
+   changeMode('select');renderCards()
+   if(prefs().snap)for(const n of made)snapCard(n)
+   if(separateCards(made)||prefs().snap)layout()
+   if(made.length>1){if(fitAfterEdit(made))layout()}
    else{revealNew(made[0]);pickCard(made[0])}
+   save()
    if(made.every(n=>n.type==='image'))toast('已导入 '+made.length+' 张图片')
  }catch{toast('文件读取失败')}finally{fileRead=false}
 }
@@ -627,13 +512,14 @@ $('#upload').onchange=e=>{addFiles([...e.target.files],pendingPos);e.target.valu
 function selectedItems(withChildren=false){
  const ids=active?new Set([active]):selected
  if(!withChildren)return b.items.filter(n=>ids.has(n.id)||n.inkOwner&&ids.has(n.inkOwner))
- const expanded=new Set(ids)
- for(let i=0;i<3;i++)for(const n of b.items)if(expanded.has(n.parent)||expanded.has(n.box)||expanded.has(n.conditionOf)||n.inkOwner&&expanded.has(n.inkOwner))expanded.add(n.id)
+ const expanded=familyIds(ids,true)
  return b.items.filter(n=>expanded.has(n.id))
 }
-function removeSelected(){
+function removeSelected(skipBoard=false){
  const list=selectedItems(),ids=new Set(list.map(n=>n.id))
  if(!list.length)return
+ const single=list.filter(n=>!n.inkOwner)
+ if(!skipBoard&&single.length===1&&single[0].type==='board'&&deleteBoardMenu(single[0]))return
  const hasRefs=b.items.some(n=>!ids.has(n.id)&&n.rows.some(r=>r.kind==='ref'&&ids.has(r.ref)))
  const go=()=>{
    remember()
@@ -654,17 +540,22 @@ function removeSelected(){
    b.marks=(b.marks||[]).filter(m=>!ids.has(m.owner))
    b.edges=b.edges.filter(e=>!ids.has(e.a)&&!ids.has(e.b))
    changeMode('select');render();save()
-   toast('已删除，可撤销')
+   toast(list.some(n=>n.type==='board')?'子画布已移到「我的画布」，可撤销':'已删除，可撤销')
  }
  if(hasRefs)confirmAction('删除关联内容','引用这些卡片的条件将变为未完成的勾选项，仍计入目标进度。',go)
  else go()
 }
-function duplicate(){
- const list=selectedItems(true)
- if(!list.length)return
+function duplicate(list=selectedItems(true),branches=null){
+ if(!list.length||!canFitCards(b,list.filter(countedCard).length))return
+ if(!branches&&list.some(n=>n.type==='board'))return clonePortals(list)
  remember()
  const copies=cloneBoard({items:list,marks:(b.marks||[]).filter(m=>m.owner&&list.some(n=>n.id===m.owner)),edges:b.edges.filter(e=>list.some(t=>t.id===e.a)&&list.some(t=>t.id===e.b))})
+ const allocate=titlePool(b)
  copies.items.forEach((n,i)=>{
+   delete n.stack2D
+   delete n.routeId
+   nameNewCard(n,allocate)
+   if(n.type==='board'){const sub=branches.get(list[i].id);n.childId=sub?.id||'';n.title=sub?.title||n.title}
    n.x+=48;n.y+=48
    if(!n.parent)n.parent=list[i].parent
    if(n.chartLinks)n.chartLinks=n.chartLinks.map((id,j)=>id||list[i].chartLinks[j]||'')
@@ -672,6 +563,7 @@ function duplicate(){
  })
  b.marks=[...(b.marks||[]),...copies.marks];b.items.push(...copies.items);b.edges.push(...copies.edges);changeMode('select');renderCards()
  const shown=copies.items.filter(n=>visibleItem(n)&&!n.inkOwner)
+ if(separateCards(shown))layout()
  if(shown.length===1)pickCard(shown[0])
  else{selected=new Set(shown.map(n=>n.id));toolsState();highlight()}
  save()
@@ -682,7 +574,7 @@ function arrange(onlySelection=false){
  const ids=onlySelection?new Set(selected):null
  const shown=b.items.filter(visibleItem)
  const roots=new Map()
- const unitOf=n=>{const host=inkHost(n)||n;return host.parent||host.id}
+ const unitOf=n=>rootLayer(inkHost(n)||n).id
  if(ids)for(const n of shown)if(ids.has(n.id))ids.add(unitOf(n))
  for(const n of shown){
    if(n.parent||n.inkOwner||ids&&!ids.has(n.id))continue
@@ -690,9 +582,7 @@ function arrange(onlySelection=false){
  }
  function include(unit,n){
    const el=elements.get(n.id)
-   // On a board opened directly in 3D, reserve room for auto-height text in 2D.
-   const reserved=el._folded&&!n.size&&n.type!=='pen'&&n.type!=='group'?(el._planeHeight||550):0
-   const w=el.offsetWidth,h=Math.max(el.offsetHeight,reserved)
+   const w=el.offsetWidth,h=el.offsetHeight
    unit.items.push(n)
    unit.left=Math.min(unit.left,n.x-w/2)
    unit.top=Math.min(unit.top,n.y-h/2-(n.type==='group'?44:0))
@@ -719,7 +609,17 @@ function arrange(onlySelection=false){
    if(host){include(host,p);roots.delete(id)}
  }
  const units=[...roots.values()]
- if(units.length<2){toast(onlySelection?'请先选中至少两张独立卡片':'至少需要两张独立卡片');return}
+ const tidy=()=>separateCards(units.map(u=>u.n),{all:!onlySelection,flat:true})
+ function tidyInside(){
+   if(!units.some(u=>u.n.type==='group'))return false
+   const old=snapshot(),frame=canvasFrame()
+   if(!tidy())return false
+   undoStack.push({...old,frame});if(undoStack.length>60)undoStack.shift()
+   redoStack=[];lastField=null;controls()
+   layout();save();toast('已错开重叠卡片，可撤销')
+   return true
+ }
+ if(units.length<2){if(tidyInside())return;toast(onlySelection?'请先选中至少两张独立卡片':'至少需要两张独立卡片');return}
  const bounds=units.reduce((r,u)=>({
    x0:Math.min(r.x0,u.left),y0:Math.min(r.y0,u.top),
    x1:Math.max(r.x1,u.right),y1:Math.max(r.y1,u.bottom)
@@ -751,30 +651,46 @@ function arrange(onlySelection=false){
    if(dx||dy)moves.push({unit:u,dx,dy})
    x+=grid.cols[col]+gap
  })
- if(!moves.length){toast('卡片已对齐');return}
+ if(!moves.length){if(!tidyInside())toast('卡片已对齐');return}
  stopOrbit();endTyping();remember()
  undoStack[undoStack.length-1].frame=canvasFrame()
  for(const {unit,dx,dy} of moves)for(const n of unit.items){
    n.x=bound(n.x+dx);n.y=bound(n.y+dy)
  }
- if(!onlySelection){changeMode('select');fit()}
- else{layout();save()}
+ tidy()
+ if(!onlySelection){changeMode('select');fitAfterEdit()}
+ layout();save()
  toast(onlySelection?'已整理所选，可撤销':'已整理画布，可撤销')
 }
 function startFromList(n){
+ if(!canFitCards(b,1))return
  remember()
  const g=spawn('goal',null,{title:n.title,rows:n.rows.map(r=>({...r}))})
  if(!g.rows.length)g.rows.push({...row('ref'),ref:n.id})
  renderCards();revealNew(g);pickCard(g);editHere(g,'title');save()
 }
 function showHelp(){
- showModal('操作指南',`<p><b>画布操作</b><br>左键拖空白处框选，中键拖动整个视图，滚轮缩放。手机单指平移，长按空白处松开打开菜单，长按后拖动框选，双指平移和缩放。右键点击画布可一键整理，多选后右键点击所选卡片只整理所选内容。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。</p><p><b>编辑卡片</b><br>单击选中，再点文字输入。拖动标题左侧的手柄移动卡片，拖动右下角调整尺寸。在「设置 → 画布」可开关分档缩放、设置每档像素和卡片单边上限。移动卡片保持视图不变，点适应画布可看全。缩小画布至所有卡片都能看全时停止。长按卡片或右键可添加备注。选中卡片后将右上角圆点拖到另一张卡片即可连线。单选时才显示圆点。点圆点或线条可管理关系线，独立设置颜色、箭头和线型。点备注摘要在卡片旁阅读或编辑。保存或点外部保留输入，取消则放弃修改。点图片按钮导入，也可拖放或粘贴。</p><p><b>自由批注</b><br>可用画笔、荧光笔、文字或形状。在卡片上起笔的批注会贴合卡面并跟随转动，仍可单独拖动。显示背面时，批注只在落笔的那一面显示。长按或右击批注，取消跟随后可以重新跟随原卡片，也可选择跟随另一张卡片。橡皮擦可移除单条批注。</p><p><b>目标与条件</b><br>目标进度由必要条件计算。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。独立进度条可拖动。点「编辑条件」修改条件类型、数值和权重，关联清单或子目标。所有必要条件满足后才达成目标。</p><p><b>3D 空间</b><br>右键拖动、按住 Alt 键左拖或单指拖动空白处可 360° 环绕。拖动三维球转动视角，点击坐标轴对齐视线。点击球下方的播放键自动环绕，再点暂停。转到背后可查看卡片背面，选中背面再点一次即可转回正面。在「设置 → 外观」可调整动画速率、关闭 3D 液态玻璃或打开 3D 性能模式。在「设置 → 画布」可开关背面或更改长文本阈值。选中折叠的长文本后，再点字数可在 2D 中查看全文。</p><p><b>插入与收纳</b><br>从插入菜单创建表格。选中后点击单元格即可输入。在收纳模块内可逐项展开，点取出按钮放回画布。</p><p><b>布局与字体</b><br>「外观」可单独控制玻璃效果是否应用到卡片。在「设置 → 布局 → 自定义界面」可移动组件、调整各按钮大小和排列方向，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。</p><p><b>存储</b><br>内容保存在本机，请定期导出备份。</p>`,null,'知道了')
+ showModal('操作指南',`<p><b>画布操作</b><br>左键拖空白处框选，中键拖动整个视图，滚轮缩放画布。选中卡片后，在卡片内滚动可阅读内容，按住 Ctrl 再滚动仍可缩放画布。手机单指平移，长按空白处松开打开菜单，长按后拖动框选，双指平移和缩放。右键点击画布可一键整理，多选后右键点击所选卡片只整理所选内容。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。</p><p><b>编辑卡片</b><br>单击选中，再点文字输入。2D 中点选或拖动卡片即可置顶。3D 中右键或长按卡片可调层级。拖动标题左侧的手柄移动卡片，拖动右下角调整尺寸。在「设置 → 画布」可开关分档缩放、设置每档像素和卡片单边上限。移动卡片保持视图不变，点右下角总览可缩放至所有卡片，再点一次进入只读缩略图。按 F 直接预览，按 Esc 返回。右键空白处可全选。创建 Board 后可直接输入名称，点箭头进入子画布，点左上角返回。拖动卡片放到 Board 上可移入，右键选「移到上一级」可取出，关联卡片需一并移动。缩小画布至所有卡片都能看全时停止，仍可选中并编辑卡片。长按卡片或右键可添加备注。选中卡片后将右上角圆点拖到另一张卡片即可连线。单选时才显示圆点。点圆点或线条可管理关系线，独立设置颜色、箭头和线型。点备注摘要在卡片旁阅读或编辑。保存或点外部保留输入，取消则放弃修改。点图片按钮导入，也可拖放或粘贴。在「设置 → 画布 → 图片加载」中，可开启图像占位或一键载入当前画布的所有图片。</p><p><b>自由批注</b><br>可用画笔、荧光笔、文字或形状。在卡片上起笔的批注会贴合卡面并跟随转动，仍可单独拖动。显示背面时，批注只在落笔的那一面显示。长按或右击批注，取消跟随后可以重新跟随原卡片，也可选择跟随另一张卡片。橡皮擦可移除单条批注。</p><p><b>目标与条件</b><br>目标进度由必要条件计算。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。独立进度条可拖动。点「编辑条件」修改条件类型、数值和权重，关联清单或子目标。所有必要条件满足后才达成目标。</p><p><b>3D 空间</b><br>右键拖动、按住 Alt 键左拖或单指拖动空白处可 360° 环绕。拖动三维球转动视角，点击坐标轴对齐视线。点击球下方的播放键自动环绕，再点暂停。斜视拖动卡片可同时移动三个轴。选中独立卡片后，左右滑动底栏的「Z 轴」调整深度，向右增加，向左减小。分组内的卡片跟随分组深度。转到背后可查看卡片背面，选中背面再点一次即可转回正面。在「设置 → 外观」可调整动画速率。在「设置 → 画布」可开关卡片背面。2D 和 3D 缩放低于 5% 时暂停加载卡片内容，放大到 5% 后恢复。</p><p><b>插入与收纳</b><br>从插入菜单创建空白表格。选中后点击单元格即可输入，右键或长按单元格可删除对应行和列。长按或右键点 Board 可直接删除，确认后无法撤销。下一级 Board 会保留为独立画布。在「删除选项」里也可保留整个画布，或转为分组移回上一级。在收纳模块内可逐项展开，点取出按钮放回画布。</p><p><b>布局与字体</b><br>可在「设置 → 外观」切换全局性能模式。可在「设置 → 实验性功能」中启用液态玻璃，开启后可能出现卡顿。在「设置 → 布局 → 自定义界面」可移动组件、调整各按钮大小和排列方向，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。</p><p><b>存储</b><br>内容保存在本机，请定期导出备份。</p>`,null,'知道了')
 }
 
 function doAction(act,el,loc){
- if(!ready)return
+ if(!ready||switching||atlas)return
  const n=current(),d=el?.dataset||{},i=Number(d.index),v=b.view
+ if(act==='newRowMeter'&&!canFitCards(b,1))return
  if(appearanceAction(act,d)||handleAction(act,d,el))return
+ if(act==='board')return createBoardAt(loc)
+ if(act==='groupBoard')return groupToBoard(here(d.id))
+ if(act==='unpackBoard')return unpackBoard(d.child)
+ if(act==='detachBoard'){
+   if(b.items.some(n=>n.type==='board'&&n.childId===d.child&&selected.has(n.id)))removeSelected(true)
+   return
+ }
+ if(act==='eraseBoard'){if(b.id===d.child)eraseCurrentBoard();return}
+ if(act==='renameChild')return editBoardTitle(here(d.id))
+ if(act==='openBoard')return openBoardCard(here(d.id))
+ if(act==='toParent')return moveBranchItems(boardHeader(b.parentId))
+ if(act==='upBoard')return goParent()
+ if(act==='selectAll')return selectAllCards()
  if(act==='cancel'){modal.close();return}
  if(['plain','goal','note','image','list','link','group','file','table','module','progress'].includes(act))return add(act,loc)
  if(['pen','connect'].includes(act))return changeMode(mode===act?'select':act)
@@ -782,13 +698,16 @@ function doAction(act,el,loc){
    case 'boards':boardsMenu(el);break
 
    case 'switchBoard':if(d.board!==b.id)activate(data.boards.find(o=>o.id===d.board));break
-   case 'newboard':promptName('新建画布','',title=>{const t=fresh(title);data.boards.push(t);activate(t)});break
-   case 'rename':promptName('重命名画布',b.title,title=>{remember();b.title=title;setBoardName();save()});break
-   case 'dupboard':{let t=cloneBoard(b);t.title+=' 副本';data.boards.push(t);activate(t);break}
-   case 'delboard':confirmAction('删除当前画布','这张画布和里面的所有内容将被永久删除，无法撤销。',()=>{data.boards=data.boards.filter(o=>o!==b);if(!data.boards.length)data.boards.push(fresh());activate(data.boards[0])});break
+   case 'newboard':newIndependentSheet();break
+   case 'rename':renameHeader();break
+   case 'dupboard':duplicateSheet();break
+   case 'delboard':if(!deleteBoardMenu())eraseCurrentBoard();break
+   case 'exportOne':exportSheets(true);break
+   case 'restoreAuto':restoreArchive();break
+   case 'saveFile':save();flushSave().then(ok=>{if(ok){queueArchive(latestSheet);flushArchive()}});break
    case 'export':exportData();break
    case 'import':$('#restore').click();break
-   case 'storage':showModal('存储状态',`<p>${stored?'内容已自动保存在本机。':'本机无法保存最新内容。'}清除应用数据会移除本机内容。请定期导出备份，换设备后可导入。</p>`,exportData,'导出备份');break
+   case 'storage':showModal('存储状态',`<p>${stored?'本机已保存当前画布。':'当前画布尚未完成保存。'}</p><p>${prefs().autoFile?esc(fileStatus||'正在检查自动存档…'):'自动保存文件已关闭'}</p><p>自动存档位于应用私有空间。清除数据或卸载前，请先导出备份。</p>`,()=>exportSheets(true),'导出当前画布');break
    case 'help':showHelp();break
    case 'arrange':arrange(d.scope==='selection');break
 
@@ -797,7 +716,7 @@ function doAction(act,el,loc){
    case 'out':zoomTo(v.s/1.2);break
    case 'in':zoomTo(v.s*1.2);break
    case 'resetzoom':zoomTo(1);break
-   case 'fit':fit();break
+   case 'fit':if(el?.closest('#zoomtools'))fitOrPreview();else openAtlas();break
    case 'byDepth':changeMode('select');depthLayout();break
    case 'stop':changeMode('select');break
    case 'close':closePanel();toolsState();break
@@ -816,7 +735,8 @@ function doAction(act,el,loc){
    case 'batch':showModal(n.type==='goal'?'批量添加必要条件':'批量添加清单项','<textarea rows="7" placeholder="每行输入一项" required aria-label="每行一项"></textarea>',val=>{const labels=val.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);if(!labels.length)return false;addRow('check',labels)},'添加');break
    case 'removeRow':remember();releaseRow(n,n.rows[i]);n.rows.splice(i,1);refreshEdit();break
    case 'child':{
-     remember();releaseRow(n,n.rows[i]);const sub=spawn('goal',null,{title:n.rows[i].label,z:clamp(n.z-1,-5,5)})
+     if(!canFitCards(b,1))break
+     remember();releaseRow(n,n.rows[i]);const sub=spawn('goal',null,{title:n.rows[i].label})
      n.rows[i].ref=sub.id;renderCards();pickCard(sub);revealNew(sub);editHere(sub,'title');save();break
    }
    case 'asGoal':startFromList(n);break
@@ -824,8 +744,8 @@ function doAction(act,el,loc){
    case 'ungroup':remember();n.parent=null;refreshEdit();break
    case 'delete':removeSelected();break
    case 'duplicate':duplicate();break
-   case 'download':{const f=here(d.id);download(f.data,f.filename);break}
-   case 'viewImage':showModal('图片',`<img class="fullimage" src="${n.data}" alt="">`,null,'关闭');break
+   case 'download':{const f=here(d.id);openDetail(f,()=>download(f.data,f.filename));break}
+   case 'viewImage':openDetail(n,()=>showModal('图片',`<img class="fullimage" src="${esc(n.data)}" alt="">`,null,'关闭'));break
  }
 }
 let clickedMenu='',blockClick=false
@@ -853,7 +773,7 @@ function pinching(){
 function pauseClick(){blockClick=true;setTimeout(()=>blockClick=false,50)}
 toolbar.addEventListener('pointerdown',e=>{
  const el=e.target.closest('button')
- if(e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','progress','table'].includes(el.dataset.a))return
+ if(e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','board','progress','table'].includes(el.dataset.a))return
  el.setPointerCapture(e.pointerId)
  ghost={el,start:localPoint(e),action:el.dataset.a,id:e.pointerId}
 })
@@ -876,13 +796,24 @@ toolbar.addEventListener('pointerup',e=>{
 toolbar.onpointercancel=e=>{if(ghost?.id===e.pointerId){ghost.ui?.remove();ghost=null}}
 window.addEventListener('blur',()=>{ghost?.ui?.remove();ghost=null})
 function startContact(e){
- if(pendingLayout)layout()
+ if(pendingLayout||settling)layout()
  cancelHold()
- if(!ready||customLayout||e.button>2)return
+ if(!ready||switching||atlas||customLayout||e.button>2)return
+ let target=retargetOnPress&&e.target===stage&&!pointers.size&&!motionActive()?
+    document.elementFromPoint(e.clientX,e.clientY)?.closest('#stage *')||stage:e.target
+ retargetOnPress=false
+ // On Android, tap adjustment sometimes moves a touch on a link to a
+ // nearby card title. Keep ordinary card touches and buttons intact.
+ let tappedWire
+ if(e.pointerType==='touch'&&!pointers.size&&wirePlane&&!wirePlane.layer.hidden&&
+    target.closest('.card')&&document.elementFromPoint(e.clientX,e.clientY)===stage){
+   tappedWire=denseWireAt(localPoint(e))
+   if(tappedWire)target=stage
+ }
  const orbitMouse=b.view.three&&e.pointerType==='mouse'&&(e.button===2||e.button===0&&e.altKey)
- if(e.button===2&&!orbitMouse)return
+ if(e.button===2&&!orbitMouse){noMenuBefore=0;return}
  if(e.button===1||orbitMouse)e.preventDefault()
- else if(!heldSpace&&mode==='select'&&e.target.closest('button,a,[data-a],[contenteditable],input,textarea,select'))return
+ else if(!heldSpace&&mode==='select'&&target.closest('button,a,[data-a],[contenteditable],input,textarea,select'))return
  if(orbitMouse&&e.button===2)rightOrbit=true
  if(!menu.hidden){menu.hidden=true;rightOrbit=false;return}
  const p=localPoint(e)
@@ -899,10 +830,10 @@ function startContact(e){
    cancelHold();rightOrbit=false;stage.classList.remove('grab');stage.classList.remove('sizing')
    $('#stroke').innerHTML='';$('#marquee').hidden=true
    const pinch=pinching()
-   gesture={type:'pinch',pinch,startScale:b.view.s,minimum:overview(),anchor:cameraForView().atDepth(pinch.x,pinch.y)}
+   gesture={type:'pinch',pinch,startScale:b.view.s,minimum:zoomFloor(),anchor:cameraForView().atDepth(pinch.x,pinch.y)}
    return
  }
- const port=mode==='select'&&e.button===0&&!heldSpace&&!orbitMouse&&e.target.closest('.portGrip')
+ const port=mode==='select'&&e.button===0&&!heldSpace&&!orbitMouse&&target.closest('.portGrip')
  if(port){
    const host=here(port.dataset.port)
    if(!host)return
@@ -910,12 +841,12 @@ function startContact(e){
    gesture={type:'port',node:host,start:p,corner:q.screen(q.w,0),id:e.pointerId,moved:false}
    stage.classList.add('wiring');e.preventDefault();return
  }
- const node=here(e.target.closest('.card')?.dataset.id)
+ const node=here(target.closest('.card')?.dataset.id)
  const mouse=e.pointerType==='mouse'
- const gripHit=e.target.closest('.resizeGrip')
+ const gripHit=node&&selected.size===1&&selected.has(node.id)&&target.closest('.card[data-resizable] .resizeGrip')
  const type=e.button===1||heldSpace?'pan':orbitMouse?'rotate':mode==='pen'?'draw':mode==='follow'?'pan':mode==='connect'?(node?'wire':'pan'):gripHit&&node?'resize':node?'move':mouse||e.shiftKey?'box':b.view.three?'rotate':'pan'
- gesture={type,folded:!!e.target.closest('.textFold'),
-   childId:e.target.closest('.boxItem')?.querySelector('.boxToggle')?.dataset.id,start:p,view:{...b.view},cam:type==='box'?cameraNow:cameraForView(),node,shift:e.shiftKey,points:[p],moved:false,id:e.pointerId,field:e.target.closest('[data-write]')?.dataset.write,wire:e.target.closest('[data-wire]')?.dataset.wire,aux:e.button!==0||orbitMouse,initial:e.shiftKey?[...selected]:[]}
+ gesture={type,start:p,view:{...b.view},cam:type==='box'?cameraNow:cameraForView(),node,shift:e.shiftKey,points:[p],moved:false,id:e.pointerId,field:target.closest('[data-write]')?.dataset.write,wire:target.closest('[data-wire]')?.dataset.wire||(!node&&!e.shiftKey&&(tappedWire??denseWireAt(p))),aux:e.button!==0||orbitMouse,initial:e.shiftKey?[...selected]:[]}
+ if(type==='box')e.preventDefault()
  if(type==='resize'){initResize(gesture);e.preventDefault();return}
  if(type==='draw'){beginStroke(gesture);e.preventDefault();return}
  if(!mouse&&!node&&mode==='select'){
@@ -923,16 +854,17 @@ function startContact(e){
    holdTimer=setTimeout(()=>{if(g===gesture&&!g.moved&&pointers.size===1){g.type='box';g.boxHold=true;noMenuBefore=Date.now()+650;toast('松开打开菜单，拖动框选卡片')}},460)
  }
  if(type==='move'){
-   const content=e.target.closest('.cardContent')
-   const horizontal=e.target.closest('.dataScroll,.plot')
+   const content=target.closest('.cardContent')
+   const horizontal=target.closest('.dataScroll,.plot')
    if(horizontal&&horizontal.scrollWidth>horizontal.clientWidth+1&&selected.has(node.id)){
      gesture.horizontal=horizontal;gesture.initialX=horizontal.scrollLeft
    }
-   if(!mouse&&selected.has(node.id)&&content&&content.scrollHeight>content.clientHeight+2&&!e.target.closest('.ctitle,.dragTag,.resizeGrip')&&(gesture.field||e.target.closest('.dataScroll,.boxList,.plot'))){
+   if(!mouse&&selected.has(node.id)&&content&&content.scrollHeight>content.clientHeight+2&&!target.closest('.ctitle,.dragTag,.resizeGrip')&&(gesture.field||target.closest('.dataScroll,.boxList,.plot'))){
      gesture.scroll=content;gesture.scrollY=content.scrollTop
    }
    const ids=selected.has(node.id)?selected:new Set([node.id])
-   gesture.moving=b.items.filter(n=>ids.has(n.id)||ids.has(n.parent)).map(n=>({n,x:n.x,y:n.y,shift:n.shift||0}))
+   const members=familyIds(ids)
+   gesture.moving=b.items.filter(n=>members.has(n.id)).map(n=>({n,x:n.x,y:n.y,shift:n.shift||0}))
    if(b.view.three){
      const moving=new Set(gesture.moving.map(item=>item.n.id))
      for(const item of gesture.moving){
@@ -941,7 +873,7 @@ function startContact(e){
      }
    }
    gesture.d=positions.get(node.id)?.d||0
-   gesture.grab=!!e.target.closest('.dragTag,.caption i,.moveInk,.textInk i')
+   gesture.grab=!!target.closest('.dragTag,.caption i,.moveInk,.textInk i')
    if(!mouse)gesture.touch=true
    if(!gesture.grab)scheduleMenu(e,node)
  }
@@ -950,12 +882,23 @@ function startContact(e){
 function moveContact(e){
  const g=gesture
  if(!g||!pointers.has(e.pointerId))return
- const p=g.type==='box'?boxPoint(g,e):localPoint(e),v=b.view
+ const v=b.view
+ // Keep input sampling free of layout reads once the stage is measured.
+ const rect=(g.type==='pan'||g.type==='rotate'||g.type==='pinch'||g.type==='move')?
+    (g.flatRect??=stage.getBoundingClientRect()):null
+ const p=rect?{x:e.clientX-rect.left,y:e.clientY-rect.top}:g.type==='box'?boxPoint(g,e):localPoint(e)
  pointers.set(e.pointerId,p)
  if(g.type==='pinch'){
    if(pointers.size<2)return
    const pinch=pinching()
-   setViewScale(g.startScale*pinch.d/g.pinch.d,pinch.x,pinch.y,g.anchor,g.startScale,g.minimum)
+   if(rect&&!v.three){
+     v.s=clamp(g.startScale*pinch.d/g.pinch.d,Math.min(g.startScale,g.minimum),3)
+     v.x=bound(g.anchor.x-(pinch.x-rect.width*.5)/v.s)
+     v.y=bound(g.anchor.y-(pinch.y-rect.height*.5)/v.s)
+   }else{
+     const lens=g.zoomLens??={width:rect.width,height:rect.height,lens:cameraLens(v)}
+     setViewScale(g.startScale*pinch.d/g.pinch.d,pinch.x,pinch.y,g.anchor,g.startScale,g.minimum,lens)
+   }
    requestLayout();return
  }
  if(g.id!==e.pointerId)return
@@ -966,7 +909,10 @@ function moveContact(e){
    else if(g.scroll&&Math.abs(p.y-g.start.y)>Math.abs(p.x-g.start.x))g.type='scrollCard'
    cancelHold()
    if(g.type==='resize')beginEdgeCheck(g)
-   if(g.type==='move')remember()
+   if(g.type==='move'){
+     remember();liftOnPlane(g.node,g.moving)
+     if(prefs().autoZoomFloor&&v.s<=editFloor()+1e-7&&insideRoom(editRoom()))g.fitOnDrop=undoStack.at(-1)
+   }
    g.moved=true
    if(g.type==='move'){if(!selected.has(g.node.id))pickCard(g.node);elements.get(g.node.id)?.classList.add('moving')}
    if(['move','pan','rotate'].includes(g.type))stage.classList.add('grab')
@@ -975,10 +921,13 @@ function moveContact(e){
  if(g.type==='scrollCard'){g.scroll.scrollTop=g.scrollY+(g.start.y-p.y)/Math.max(.08,g.view.s);return}
  if(g.type==='pan'&&mode==='connect')wirePoint=null
  if(g.type==='pan'||g.type==='move')projectDrag(g,p)
- if(g.type==='move')hoverDestination(g,p)
+ if(g.type==='move'){
+   // Without a possible destination, hit testing would only force layout.
+   if((g.dropTargets??=b.items.some(n=>n.type==='board'||n.type==='goal'||n.type==='module')))hoverDestination(g,p)
+ }
  if(g.type==='rotate'){
-   v.yaw=wrap(g.view.yaw+(p.x-g.start.x)*Math.PI*2/Math.max(320,stage.clientWidth*.92))
-   v.pitch=wrap(g.view.pitch-(p.y-g.start.y)*Math.PI*1.5/Math.max(280,stage.clientHeight))
+   v.yaw=wrap(g.view.yaw+(p.x-g.start.x)*Math.PI*2/Math.max(320,rect.width*.92))
+   v.pitch=wrap(g.view.pitch-(p.y-g.start.y)*Math.PI*1.5/Math.max(280,rect.height))
    requestLayout()
  }
  if(g.type==='draw')extendStroke(g,p)
@@ -991,10 +940,20 @@ function endPointer(e){
  const g=gesture
  if(!pointers.has(e.pointerId))return
  pointers.delete(e.pointerId)
- if(!g)return
- if(pendingLayout)layout()
- gesture=null
- if(b.view.three&&(g.type==='rotate'||g.type==='pan'||g.type==='pinch'))requestLayout()
+ if(!g||g.type!=='pinch'&&g.id!==e.pointerId)return
+ if(g.type==='box'&&!g.moved&&e.type==='pointerup'&&distance(boxPoint(g,e),g.start)>=(e.pointerType==='touch'?6:3))g.moved=true
+ if(g.type==='move'&&g.moved&&e.type==='pointerup'&&b.view.three)projectDrag(g,localPoint(e))
+ const settled=flatContact(g)||!!flatGestureJob
+ if(settled){
+   gesture=null
+   layout()
+ }else{
+   if(pendingLayout)layout()
+   gesture=null
+   if(g.type==='pinch'||b.view.three&&(g.type==='rotate'||g.type==='pan')){
+     if(!(g.moved||g.type==='pinch')||!pauseProjection())requestLayout()
+   }
+ }
  stage.classList.remove('grab','sizing');$('#stroke').innerHTML='';$('#marquee').hidden=true
  if(rightOrbit){rightOrbit=false;noMenuBefore=Date.now()+220}
  if(g.type==='box'&&(g.moved||e.type==='pointercancel')){
@@ -1004,10 +963,12 @@ function endPointer(e){
  }
  clearHover();if(g.node)elements.get(g.node.id)?.classList.remove('moving')
  if(g.type==='port'){if(e.type==='pointercancel')clearPort();else finishPort(g,localPoint(e));return}
+ if(settling&&['pinch','rotate','pan'].includes(g.type)){deferSave();return}
  if(e.type==='pointercancel'||g.type==='pinch'){
    const card=g.node&&elements.get(g.node.id);if(card)delete card.dataset.measure
    save();return
  }
+ if(settled&&g.type==='pan'&&g.moved){save();return}
  const n=g.node,p=localPoint(e)
  if(g.type==='draw'){finishStroke(g,p);return}
  if(g.type==='resize'){endResize(g);return}
@@ -1017,13 +978,25 @@ function endPointer(e){
  }
  if(g.moved){
    if(g.type==='move'){
-     if(dropInGoal(g,p)||dropInBox(g,p))return
+     if(dropIntoBoard(g,p)||dropInGoal(g,p)||dropInBox(g,p))return
      snapCard(g.node,g.moving.map(t=>t.n))
      const moving=new Set(g.moving.map(item=>item.n.id))
      const groups=b.items.filter(n=>n.type==='group').reverse()
      for(const t of g.moving)if(t.n.inkOwner&&!moving.has(t.n.inkOwner))adjustInk(t.n)
      for(const t of g.moving)if(!moving.has(t.n.parent))attachToGroup(t.n,groups)
+     if(b.view.three)separateCards(g.moving.map(t=>t.n))
      if(panel==='edit')renderPanel(true)
+     // Only an opt-in, committed drop can expand an already fully framed
+     // board. Let the pointer finish first, and undo the move and pose together.
+     if(g.fitOnDrop&&g.fitOnDrop===undoStack.at(-1)){
+       const next=edgeFrame(g.view,editRoom())
+       if(next){
+         g.fitOnDrop.frame=canvasFrame(g.view)
+         layout()
+         glide(()=>{Object.assign(b.view,next);if(!preparingFlight){layout();save()}})
+         return
+       }
+     }
    }
    layout();save();return
  }
@@ -1035,6 +1008,7 @@ function endPointer(e){
    else toast('请选择另一张卡片')
    return
  }
+ if(g.wire&&!n&&mode==='select'){lastTap={time:0};openLine(g.wire);return}
  if(g.boxHold){
    noMenuBefore=Date.now()+450;eatRelease=true
    boardMenu(e.clientX,e.clientY);pauseClick();return
@@ -1047,7 +1021,10 @@ function endPointer(e){
      lastField=null
      if(selected.has(n.id))selected.delete(n.id);else selected.add(n.id)
      highlight();toolsState()
-   }else if(g.grab)pickCard(n);else tapCard(n,g,e)
+   }else{
+     if(liftOnPlane(n))deferSave()
+     if(g.grab)pickCard(n);else tapCard(n,g,e)
+   }
  }else{
    if(panel){selected.clear();closePanel(false);toolsState();return}
    if(selected.size){selected.clear();lastField=null;highlight();toolsState();return}
@@ -1057,17 +1034,7 @@ function endPointer(e){
  }
 }
 attachContacts(stage,startContact,moveContact,endPointer)
-stage.addEventListener('wheel',e=>{
- const horizontal=e.target.closest('.dataScroll,.plot')
- if(horizontal&&horizontal.scrollWidth>horizontal.clientWidth+1&&(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))){
-   e.preventDefault();horizontal.scrollLeft+=e.deltaX||e.deltaY;return
- }
- const scroll=e.target.closest('.cardContent')
- if(scroll&&scroll.scrollHeight>scroll.clientHeight+1&&!e.ctrlKey&&!e.metaKey&&mode==='select'){
-   e.preventDefault();scroll.scrollTop+=e.deltaY;return
- }
- e.preventDefault();queueWheel(e)
-},{passive:false})
+stage.addEventListener('wheel',handleStageWheel,{passive:false})
 function pasted(text,loc){
  text=text.trim();if(!text)return
  if(/^https?:\/\//i.test(text)&&urlOf(text))add('link',loc,{url:text})
@@ -1084,7 +1051,7 @@ document.addEventListener('paste',e=>{
  if(files.length)addFiles(files);else pasted(e.clipboardData.getData('text/plain'))
 })
 document.addEventListener('keydown',e=>{
- if(e.isComposing||modal.open||!ready)return
+ if(e.isComposing||modal.open||!ready||switching)return
  const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey
  if(key==='escape'){if(gesture?.type==='box'){cancelBox(gesture);return}if(gesture?.type==='port'){abortPort();pauseClick();return}menu.hidden=true;changeMode('select');return}
  if((key==='enter'||key===' ')&&e.target.dataset.port){e.preventDefault();portMenu(here(e.target.dataset.port));return}
@@ -1097,6 +1064,8 @@ document.addEventListener('keydown',e=>{
    }
    return
  }
+ if(e.altKey&&key==='arrowleft'&&goParent()){e.preventDefault();return}
+ if(mod&&key==='a'){e.preventDefault();selectAllCards();return}
  if(mod&&key==='k'){e.preventDefault();openPanel('search','','#query');return}
  if(mod&&['z','y'].includes(key)){e.preventDefault();historyStep(key==='z'&&!e.shiftKey);return}
  if(mod&&key==='d'){e.preventDefault();duplicate();return}
@@ -1104,17 +1073,17 @@ document.addEventListener('keydown',e=>{
  if(key==='enter'&&e.target.dataset.wire)openLine(e.target.dataset.wire)
  if(key==='enter'&&e.target.classList.contains('card')){
    const n=here(e.target.dataset.id)
-   if(n)editHere(n,n.type==='plain'?'text':'title')
+   if(n?.type==='board'){e.preventDefault();openBoardCard(n)}else if(n)editHere(n,n.type==='plain'?'text':'title')
  }
  if(key===' '&&!e.target.closest('button')){e.preventDefault();heldSpace=true;stage.classList.add('hand')}
- if(!mod&&key==='f')fit()
+ if(!mod&&key==='f'&&!e.repeat)openAtlas()
  if(!mod&&key==='v')changeMode('select')
  if(!mod&&key==='p')changeMode(mode==='pen'?'select':'pen')
 })
 window.addEventListener('keyup',e=>{if(e.key===' '&&heldSpace){heldSpace=false;toolsState()}})
 window.addEventListener('blur',()=>{heldSpace=false;rightOrbit=false;cancelBox(gesture);pointers.clear();gesture=null;if(ready)requestLayout();stage.classList.remove('sizing','grab');$('#marquee').hidden=true;$('#stroke').innerHTML='';if(ready)toolsState()})
 window.addEventListener('resize',()=>{menu.hidden=true;if(ready)toolsState()})
-new ResizeObserver(()=>layout()).observe(stage)
+new ResizeObserver(()=>{resetFlatContact();if(sceneState)sceneState.plan=null;layout()}).observe(stage)
 attachControls();setupMemo();bindWorkspace();setupControls();setupDockGuard();initInputTools();setupSphere();setupConditions();load()
 
 function refreshEdit(selector=''){
@@ -1135,7 +1104,7 @@ function depthLayout(){
  const columns=new Map()
  for(const n of b.items.filter(t=>!t.parent&&visibleItem(t))){
    let level=levels.get(n.id)
-   if(n.type==='group')for(const t of b.items)if(t.parent===n.id&&levels.has(t.id))level=Math.min(level??Infinity,levels.get(t.id))
+   if(n.type==='group')for(const t of b.items)if(t.parent&&rootLayer(t)===n&&levels.has(t.id))level=Math.min(level??Infinity,levels.get(t.id))
    level=level??-1
    if(!columns.has(level))columns.set(level,[])
    columns.get(level).push(n)
@@ -1147,12 +1116,12 @@ function depthLayout(){
    let y=-list.reduce((sum,t)=>sum+elements.get(t.id).offsetHeight+100,0)/2
    for(const n of list){
      const h=elements.get(n.id).offsetHeight+100,dx=x+w/2-n.x,dy=y+h/2-n.y
-     n.z=level<0?0:clamp(1-level,-5,5);n.shift=0
-     for(const t of b.items)if(t===n||t.parent===n.id){t.x+=dx;t.y+=dy}
+     n.manualLayer=true;n.z=level<0?0:clamp(1-level,-5,5);n.shift=0
+     for(const t of b.items)if(t===n||t.parent&&rootLayer(t)===n){t.x+=dx;t.y+=dy}
      y+=h
    }
    x+=w+118
  }
  Object.assign(b.view,{three:true,pitch:.28,yaw:-.46})
- renderCards();toolsState();fit();toast('已按目标关联分层，可撤销')
+ renderCards();toolsState();fitAfterEdit();layout();save();toast('已按目标关联分层，可撤销')
 }
