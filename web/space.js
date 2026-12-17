@@ -1,6 +1,6 @@
 
 'use strict'
-// Extrude a rounded face in its local negative Z direction. Vertices use the
+// Extrude a card face in its local negative Z direction. Vertices use the
 // same camera, focal length and card-local axes as the front and resize grips.
 const solids=new Map()
 function shellFor(id){
@@ -11,10 +11,15 @@ function shellFor(id){
  cards.prepend(svg);solids.set(id,svg);return svg
 }
 // The projected hull already encloses both faces. In performance mode use it
-// for a single rounded rim while the camera moves; preserve the face and text.
+// for a single rim while the camera moves; preserve the face and text.
 function lightRim(points,radius){
  const count=points.length
  if(count<3)return ''
+ if(!radius){
+   let path=''
+   for(const p of points)path+=(path?'L':'M')+Math.round(p.x*10)/10+' '+Math.round(p.y*10)/10
+   return path+'Z'
+ }
  const coord=(p,q)=>{
    const x=q.x-p.x,y=q.y-p.y,k=Math.min(.45,radius/Math.max(1,Math.hypot(x,y)))
    return Math.round((p.x+x*k)*10)/10+' '+Math.round((p.y+y*k)*10)/10
@@ -36,17 +41,20 @@ function arcTable(steps){
  return table
 }
 const rimFull=arcTable(4),rimMoving=arcTable(2)
+// A square face has four true corners. Never emit duplicate arc points
+// or degenerate side quads when the radius is zero.
+const rimSquare=[{x:1,y:-1},{x:1,y:1},{x:-1,y:1},{x:-1,y:-1}]
 
 function faces3D(cam,p,w,h,r,thickness,scale,moving){
  const ax=Math.cos(cam.tiltY),bx=Math.sin(cam.tiltY),ay=Math.cos(cam.tiltX),by=Math.sin(cam.tiltX)
  const lines=[[],[],[],[],[],[]],front=[],back=[]
  const point=(u,v,z)=>{
    const dx=(ax*u+bx*z)*scale,rz=(-bx*u+ax*z)*scale
-   const k=cam.focal/Math.max(1,cam.focal-p.d-by*v*scale-ay*rz)
+   const k=cam.factorAt(p.d+by*v*scale+ay*rz)
    return [cam.cx+(p.dx+dx)*k,cam.cy+(p.dy+ay*v*scale-by*rz)*k]
  }
- for(const k of moving?rimMoving:rimFull){
-   const u=k.x*(w/2-r)+r*k.c,v=k.y*(h/2-r)+r*k.s
+ for(const k of !r?rimSquare:moving?rimMoving:rimFull){
+   const u=r?k.x*(w/2-r)+r*k.c:k.x*w/2,v=r?k.y*(h/2-r)+r*k.s:k.y*h/2
    front.push(point(u,v,0));back.push(point(u,v,-thickness))
  }
  const pair=v=>v[0].toFixed(2)+' '+v[1].toFixed(2)
@@ -64,19 +72,22 @@ function faces3D(cam,p,w,h,r,thickness,scale,moving){
  return lines.map(a=>a.join(''))
 }
 function paintSolid(n,el,cam,p,order,w,h){
- const v=b.view
- const visible=v.three&&!flatCard(n)&&p&&p.d<cam.focal*.9
- if(!visible){const svg=solids.get(n.id);if(svg)svg.style.display='none';return}
+ const v=viewNow()
+ const visible=v.three&&!cam.frontPlane&&!flatCard(n)&&p&&p.d<cam.focal*.9
+ if(!visible){const svg=solids.get(n.id);if(svg&&svg.style.display!=='none')svg.style.display='none';return}
  const svg=shellFor(n.id)
- svg.style.display='';svg.style.zIndex=order-1
- svg.classList.toggle('frame',n.type==='group'||n.type==='module')
- const r=Math.min(15,w/2,h/2)
+ if(svg.style.display)svg.style.display=''
+ if(svg._order!==order){svg.style.zIndex=order-1;svg._order=order}
+ if(svg._kind!==n.type){svg.classList.toggle('frame',n.type==='group'||n.type==='module');svg._kind=n.type}
+ const fast=fast3D()
+ const r=(b.view.three?fast:fast2D())?0:Math.min(15,w/2,h/2)
  const t=cardThickness(n)
  const moving=cameraMoving()
- const simple=!!(moving&&prefs().performance3D&&cam.doubleSided)
- svg.classList.toggle('simpleRim',simple)
+ const simple=!!(moving&&cam.doubleSided&&(fast||cam.fastRims&&!p.edge&&Math.max(w,h)*p.s<600))
+ if(svg._simple!==simple){svg.classList.toggle('simpleRim',simple);svg._simple=simple}
  if(simple){
-   svg.children[0].setAttribute('d',lightRim(positions.get(n.id).corners,r*p.s))
+   const path=lightRim(positions.get(n.id).corners,r*p.s)
+   if(svg.firstElementChild.getAttribute('d')!==path)svg.firstElementChild.setAttribute('d',path)
    return
  }
  const paths=faces3D(cam,p,w,h,r,t,v.s,moving)
@@ -89,86 +100,66 @@ let axisDots=[],sphereMoving=false,wheelEnd=0
 // Share one requestAnimationFrame with the camera. The final frame always
 // uses full detail, even after a cancelled touch or an interrupted flight.
 function cameraMoving(){
- return !!(b?.view.three&&(sphereMoving||flight||rotationFrame||wheelEnd||zoomBurst||
+ return !!(b&&viewNow().three&&(sphereMoving||flight||rotationFrame||wheelEnd||zoomBurst||
    gesture?.type==='pinch'||gesture?.moved&&['rotate','pan'].includes(gesture.type)))
 }
 function wheelMotion(){
  clearTimeout(wheelEnd)
  wheelEnd=setTimeout(()=>{wheelEnd=0;requestLayout()},115)
 }
-const ballRings=Array.from({length:3},(_,axis)=>Array.from({length:53},(_,j)=>{
- const a=j*Math.PI/26,s=Math.sin(a),c=Math.cos(a)
- return axis===0?[0,s,c]:axis===1?[s,0,c]:[c,s,0]
-}))
-function sphereSurface(size,dark){
- const bg=document.createElement('canvas')
- bg.width=bg.height=size
- const ctx=bg.getContext('2d')
- ctx.scale(size/100,size/100)
- const grad=ctx.createRadialGradient(34,28,3,48,50,50)
- grad.addColorStop(0,dark?'#585f70':'#fff');grad.addColorStop(.8,dark?'#282d39':'#e4e9f1');grad.addColorStop(1,dark?'#191b23':'#c8d0de')
- ctx.beginPath();ctx.arc(50,50,45,0,Math.PI*2)
- ctx.fillStyle=grad;ctx.fill();ctx.lineWidth=1.1;ctx.strokeStyle=dark?'#767e91':'#a7b2c4';ctx.stroke()
- return bg
+// Both themes, axis badges and labels are rasterized at build time.
+const orbitArt=new Image()
+orbitArt.onload=()=>{
+ const ball=document.getElementById('sphere')
+ if(ball?._pose){ball._pose='';drawSphere(customLayout)}
 }
+orbitArt.src='orbit.png'
 function drawSphere(edit=false){
- const ball=$('#sphere')
- if(!ball||(!b?.view.three&&!edit))return
- const side=ball.clientWidth
+ const ball=document.getElementById('sphere')
+ if(!ball||(!viewNow().three&&!edit))return
+ const side=flight?.ballSide||ball.clientWidth
  if(!side)return
- const dark=darkMode(),v=b.view
- const dpr=Math.min(prefs().performance3D&&v.three?1.5:3,window.devicePixelRatio||1)
+ const dark=darkMode(),v=viewNow()
+ const dpr=Math.min(fast3D()&&v.three?1.5:3,window.devicePixelRatio||1)
  const size=Math.round(side*dpr*(+ball.style.zoom||1))
  const signature=[size,v.yaw,v.pitch,dark].join('/')
  if(ball._pose===signature)return
  ball._pose=signature
  if(ball.width!==size||ball.height!==size)ball.width=ball.height=size
- if(!ball._surface||ball._surface.width!==size||ball._dark!==dark){
-   ball._surface=sphereSurface(size,dark);ball._dark=dark
- }
  const c=ball.getContext('2d')
  c.setTransform(size/100,0,0,size/100,0,0);c.clearRect(0,0,100,100)
- c.drawImage(ball._surface,0,0,100,100)
- const circle=(x,y,r,color,stroke,line=1)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();c.lineWidth=line;c.strokeStyle=stroke;c.stroke()}
+ const loaded=orbitArt.naturalWidth===800
+ if(loaded)c.drawImage(orbitArt,dark?400:0,0,400,400,0,0,100,100)
  const ca=Math.cos(v.yaw),sa=Math.sin(v.yaw),cb=Math.cos(v.pitch),sb=Math.sin(v.pitch)
- const project=(x,y,z)=>{
-   const d=ca*z-sa*x
-   return [50+(ca*x+sa*z)*38,50+(cb*y-sb*d)*38,sb*y+cb*d]
- }
- // Two strokes for the back and front hemispheres, instead of one per segment.
- const rings=ballRings.map(ring=>ring.map(p=>project(p[0],p[1],p[2])))
+ // The orthographic projection of each great circle is an ellipse. Use
+ // the same three normals for both the live arcs and touch targets.
+ const axes=[[ca,sb*sa,-cb*sa],[0,cb,sb],[sa,-sb*ca,cb*ca]]
  c.lineWidth=.95;c.strokeStyle=dark?'#e2edff':'#596989'
- for(const front of [false,true]){
-   c.globalAlpha=front?.34:.10;c.beginPath()
-   for(const ring of rings){
-     let pen=false
-     for(let i=1;i<ring.length;i++){
-       const a=ring[i-1],z=ring[i]
-       if((a[2]+z[2]>=0)!==front){pen=false;continue}
-       if(!pen)c.moveTo(a[0],a[1])
-       c.lineTo(z[0],z[1]);pen=true
-     }
+ axisDots.length=0
+ for(let i=0;i<3;i++){
+   const [x,y,z]=axes[i],angle=Math.atan2(-x,y),minor=38*Math.abs(z)
+   if(minor>37.99999){
+     c.globalAlpha=.34;c.beginPath();c.arc(50,50,38,0,Math.PI*2);c.stroke()
+   }else{
+     const start=z>0?Math.PI:0
+     c.globalAlpha=.1;c.beginPath();c.ellipse(50,50,38,minor,angle,start+Math.PI,start+2*Math.PI);c.stroke()
+     c.globalAlpha=.34;c.beginPath();c.ellipse(50,50,38,minor,angle,start,start+Math.PI);c.stroke()
    }
-   c.stroke()
+   for(const sign of [-1,1])axisDots.push({x:50+38*sign*x,y:50+38*sign*y,z:sign*z,sign,i})
  }
  c.globalAlpha=1
- axisDots=[]
- for(let i=0;i<3;i++)for(const sign of [-1,1]){
-   const pos=[0,0,0];pos[i]=sign
-   const [x,y,z]=project(...pos);axisDots.push({x,y,z,sign,i})
- }
  axisDots.sort((a,b)=>a.z-b.z)
  for(const a of axisDots){
    const {i,x,y,z,sign}=a
    const color=axisColors[i],back=z<-.025
    c.lineWidth=sign===1?2.2:1.3;c.strokeStyle=color;c.globalAlpha=back?.45:1
    c.beginPath();c.moveTo(50,50);c.lineTo(x,y);c.stroke();c.globalAlpha=1
-   circle(x,y,sign===1?9:5,sign===1?color:dark?'#292d37':'white',color,1.2)
-   if(sign===1){c.font='bold 12px sans-serif';c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText('XYZ'[i],x,y+.4)}
+   if(loaded)c.drawImage(orbitArt,80*(i+(sign===1?0:dark?6:3)),400,80,80,x-10,y-10,20,20)
+
  }
 }
 function setupSphere(){
- const ball=$('#sphere')
+ const ball=document.getElementById('sphere')
  let start=null
  ball.addEventListener('pointerdown',e=>{
    if(start||customLayout||e.button!==0||!ready)return
@@ -191,9 +182,18 @@ function setupSphere(){
      const dot=axisDots.slice().reverse().find(t=>Math.hypot(t.x-x,t.y-y)<12)
      const yaw=dot?dot.i===0?-dot.sign*Math.PI/2:dot.i===2&&dot.sign<0?Math.PI:0:-.52
      const pitch=dot?dot.i===1?dot.sign*Math.PI/2:0:.36
-     glide(()=>{Object.assign(b.view,{yaw,pitch});fit()})
+     glide(()=>{
+       Object.assign(b.view,{yaw,pitch})
+       if(yaw||pitch)fitAfterEdit()
+       if(!preparingFlight){layout();save()}
+     })
    }
-   if(start.moved){sphereMoving=false;requestLayout();deferSave()}
+   if(start.moved){
+     if(pendingLayout)layout()
+     sphereMoving=false
+     if(!pauseProjection())requestLayout()
+     deferSave()
+   }
    start=null
  }
  ball.onpointerup=ball.onpointercancel=ball.onlostpointercapture=finish
@@ -215,18 +215,18 @@ function setupSphere(){
 
 function backsOn(v){return !v.front&&v.backs!==false}
 function cardThickness(n){
- return (b.view._blend??1)*prefs().thickness*(n.type==='pen'?.42:n.type==='group'?.5:1)
+ return (viewNow()._blend??1)*prefs().thickness*(n.type==='pen'?.42:n.type==='group'?.5:1)
 }
 // The camera can sit between the two planes. In that interval only the rim
 // is visible. Use the world's Z coordinate, not a hard-coded yaw threshold.
 function cardPose(n,cam,z){
  // Annotations stay above the cards without generating shells of their own.
- const host=b.view.three&&inkHost(n)
+ const host=viewNow().three&&inkHost(n)
  if(host)return inkOnFace(n,host,cam)
  if(flatCard(n)){
    const point=cam.project(n.x,n.y,z)
    point.back=false;point.edge=false;point.inset=0
-   return {point,face:cam}
+   return {point,face:cam.inkPlane()}
  }
  const thickness=cam.doubleSided?cardThickness(n):0
  const distance=cam.eyeZ-z
@@ -239,8 +239,7 @@ function cardPose(n,cam,z){
  return {point,face}
 }
 
-// Count Unicode code points, including line breaks. This is a render-time
-// budget, never a limit on the text stored in the model or the export.
+// Count Unicode code points for stored text metadata.
 function characterCount(value){
  if(!value)return 0
  if(!/[\uD800-\uDBFF]/.test(value))return value.length
@@ -248,75 +247,7 @@ function characterCount(value){
  for(const char of value)count++
  return count
 }
-function longTextCount(value){
- if(!b?.view.three||!value||value.length<=prefs().textLimit3D)return 0
- const count=characterCount(value)
- return count>prefs().textLimit3D?count:0
-}
-// Keep a large collection of rows out of the projected DOM as well. The
-// progress calculation still uses the original rows, including references.
-function largeBlockCount(n){
- if(!b.view.three)return 0
- let total=0
- if(n.cells){
-   for(const [i,cells] of n.cells.entries()){
-     for(const cell of cells)total+=characterCount(cell)
-     const ref=!cells[0]?.trim()&&chartSource(n,i)
-     if(ref)total+=characterCount(titleOf(ref))
-   }
- }else if(n.type==='list'||n.type==='goal'){
-   for(const r of n.rows){
-     const ref=r.kind==='ref'&&here(r.ref)
-     total+=characterCount(ref?surfaceTitle(ref):r.label)+characterCount(r.unit)
-   }
- }
- return total>prefs().textLimit3D?total:0
-}
-function surfaceTitle(n){
- if(!b.view.three)return titleOf(n)
- if(n.type==='plain'||n.type==='pen'&&n.kind==='text'){
-   if(longTextCount(n.text))return n.type==='plain'?'文本卡片':'文字批注'
- }
- if(longTextCount(n.title)||n.type==='link'&&!n.title.trim()&&longTextCount(n.url))return names[n.type]
- if(n.type==='list'&&!n.title.trim()&&largeBlockCount(n))return names.list
- return titleOf(n)
-}
-function foldedText(count){
- return `<span class="textFold" title="长文本已隐藏，选中后再点可在 2D 查看全文" aria-label="${count} 字，在 2D 查看全文">${ic('hidden',16)}<span>${count.toLocaleString('zh-CN')} 字</span><i>2D 查看</i></span>`
-}
-function openFullCard(n,childId=''){
- if(!b.view.three)return
- stopOrbit();stopFly();endTyping()
- const v=b.view
- v.three=false;v.x=n.x;v.y=n.y;v.s=1
- renderCards();pickCard(n)
- const el=elements.get(n.id)
- if(el){
-   v.s=Math.min(1,Math.max(VIEW_EPS,(stage.clientWidth-42)/el.offsetWidth),
-     Math.max(VIEW_EPS,(stage.clientHeight-132)/Math.min(600,el.offsetHeight)))
-   const scroller=el.querySelector('.cardContent')
-   // Reveal the start of the text, even on an exceptionally tall card or
-   // a note several rows down inside a collection.
-   let top=0
-   if(scroller){
-     scroller.scrollTop=0
-     if(childId){
-       const child=[...scroller.querySelectorAll('.boxToggle')].find(el=>el.dataset.id===childId)
-       if(child){
-         const rect=child.getBoundingClientRect(),viewport=scroller.getBoundingClientRect()
-         const scale=viewport.height/scroller.offsetHeight||1
-         scroller.scrollTop=(rect.top-viewport.top)/scale-8
-         top=Math.max(0,(rect.top-viewport.top)/scale-scroller.scrollTop-8)
-       }
-     }
-   }
-   const spare=Math.max(0,el.offsetHeight-(stage.clientHeight-220)/v.s)
-   if(spare)v.y+=Math.min(spare,top)-spare/2
- }
- layout();save()
-}
-
-
+function surfaceTitle(n){return titleOf(n)}
 function backHTML(n,title){
  const kind=names[n.type]||'卡片'
  const label=n.type==='pen'&&n.kind!=='text'?'':title
@@ -324,9 +255,11 @@ function backHTML(n,title){
  const ratio=stats&&stats.parts.length?stats.value:n.type==='progress'?(n.progress||0)/100:null
  const meter=ratio===null?'':`<div class="backMeter"><i><b style="width:${100*ratio}%"></b></i><span>${ratioStr(ratio)}</span></div>`
  return `<div class="backHead">${ic(n.type,16)}<span>${esc(kind)}</span><small>背面</small></div>
- <div class="backCenter"><svg class="emblem" aria-hidden="true" viewBox="0 0 48 44"><path d="M3 14 24 3l21 11-21 11ZM3 22l21 11 21-11M3 30l21 11 21-11"/></svg><strong>${esc(label)}</strong></div>${meter}`
+ <div class="backCenter"><ui-icon class="emblem" data-img="emblem" aria-hidden="true"></ui-icon><strong>${esc(label)}</strong></div>${meter}`
 }
 function presentFace(n,el,p){
+ if(outlinesOnly()&&!isStroke(n))return
+ if(el._lite&&!(n.type==='image'&&photoSamples.has(n)))return
  if(flatCard(n))el.classList.toggle('inkAway',!!p.inkAway)
  el.classList.toggle('onBack',p.back)
  el.classList.toggle('edgeOn',p.edge)
@@ -349,7 +282,7 @@ function presentFace(n,el,p){
 }
 function showCardFront(n,animate=true){
  stopOrbit();stopFly()
- const turn=()=>{b.view.yaw=0;b.view.pitch=0;focusOn(n,Math.min(1,b.view.s))}
+ const turn=()=>{b.view.yaw=0;b.view.pitch=0;focusOn(n)}
  if(animate)glide(turn);else turn()
 }
 
@@ -358,7 +291,8 @@ function showCardFront(n,animate=true){
 function solidBounds(n,cam,face,p,w,h){
  const a=boundsFor(n,face,p,w,h)
  if(selected.has(n.id))p.port=a[1]
- if(!cam.doubleSided||flatCard(n)){p.corners=a;return p}
+ if(cam.frontPlane||!cam.doubleSided||flatCard(n)){p.corners=a;return p}
+ // Culling an offscreen text body must not change the wire anchor.
  const t=cardThickness(n),z=depth(n)
  const center=cam.project(n.x,n.y,z-t/2)
  const far=cam.project(n.x,n.y,p.back?z:z-t)
@@ -377,7 +311,7 @@ function solidBounds(n,cam,face,p,w,h){
    return stack
  }
  const corners=chain(vertices).concat(chain(vertices.reverse()))
- return {...center,back:p.back,edge:p.edge,inset:p.inset,surface:p,corners,port:p.port}
+ return {...center,back:p.back,edge:p.edge,inset:p.inset,surface:p,corners,facePoints:a,port:p.port}
 }
 
 // The size limit is a display preference. Lowering it must not rewrite the
@@ -393,7 +327,14 @@ function canvasFrame(v=b.view){
  const {three,x,y,cz,s}=v
  return {three,x,y,cz:cz||0,s}
 }
-function frameMembers(){
+function frameMembers(edit=null){
+ if(atlas)return atlas.model.scene
+ // Reuse the board index while resolving group membership and attached ink.
+ if(layoutIndex)return collectFrames(edit)
+ layoutIndex=new Map(b.items.map(n=>[n.id,n]))
+ try{return collectFrames(edit)}finally{layoutIndex=null}
+}
+function collectFrames(edit){
  syncInk()
  const items=[]
  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity,radius=0
@@ -401,21 +342,29 @@ function frameMembers(){
    if(!visibleItem(n))continue
    const el=elements.get(n.id)
    if(!el)continue
-   const w=el.offsetWidth,z=depth(n)
-   const h=!b.view.three&&el._folded?(el._planeHeight||el.offsetHeight):el.offsetHeight
-   const top=n.type==='group'?44:0
+   const measured=measureFace(n,el),w=measured.w,z=depth(n)
+   const h=measured.h
+   // An import must not pull a distant, deliberately off-screen card into view.
+   if(edit?.added&&!edit.added.has(n.id)&&!cornersInside(positions.get(n.id)?.corners,edit.room))continue
+   const top=!edit&&n.type==='group'?44:0
    const thick=b.view.three&&backsOn(b.view)&&!flatCard(n)?cardThickness(n):0
    x0=Math.min(x0,n.x-w/2);x1=Math.max(x1,n.x+w/2)
    y0=Math.min(y0,n.y-h/2-top);y1=Math.max(y1,n.y+h/2)
    z0=Math.min(z0,z-thick);z1=Math.max(z1,z)
-   if(b.view.three&&!freeInk(n)&&(n.type==='group'||n.size||n.inkOwner))radius=Math.max(radius,Math.hypot(w,h)/2)
+   if(b.view.three&&(flatCard(n)||n.type==='group'||n.size||n.inkOwner))radius=Math.max(radius,Math.hypot(w,h)/2)
    items.push({i,n,w,h,z,top,thick})
  }
  if(!items.length)return null
  return {items,radius,x0,y0,x1,y1,center:{x:(x0+x1)/2,y:(y0+y1)/2,cz:(z0+z1)/2}}
 }
 // Work in stage coordinates. Its top already excludes the app header.
+// Floating controls should not act like full-width or full-height walls.
+function editRoom(){
+ const w=stage.clientWidth,h=stage.clientHeight,pad=Math.min(16,w/8,h/8)
+ return {left:pad,top:pad,right:w-pad,bottom:h-pad}
+}
 function viewRooms(avoidBall=true){
+ if(!avoidBall)return [editRoom()]
  const stageRect=stage.getBoundingClientRect(),w=stage.clientWidth,h=stage.clientHeight
  const pad=Math.min(20,Math.round(w*.046),Math.round(h*.045))
  const room={left:pad,top:pad,right:w-pad,bottom:h-pad}
@@ -431,7 +380,7 @@ function viewRooms(avoidBall=true){
    }else if(y>=h*.54&&y+box.height>h-165)room.bottom=Math.min(room.bottom,y-12)
    else if(id==='#flip'&&x>w*.75)room.right=Math.min(room.right,x-12)
  }
- if(!avoidBall||!b.view.three||$('#orbitPod').hidden)return [room]
+ if(!b.view.three||$('#orbitPod').hidden)return [room]
  const ball=$('#orbitPod').getBoundingClientRect()
  if(!ball.width||!ball.height)return [room]
  const x=ball.left-stageRect.left,y=ball.top-stageRect.top
@@ -442,8 +391,8 @@ function viewRooms(avoidBall=true){
 }
 // Relative camera coordinates keep the perspective solve independent of zoom.
 // Include both faces, the group caption and front-facing annotation planes.
-function frameGeometry(scene,base){
- const v=b.view,cam=camera({...v,...base,s:1},stage.clientWidth,stage.clientHeight)
+function frameGeometry(scene,base,width=stage.clientWidth,height=stage.clientHeight){
+ const v=b.view,cam=camera({...v,...base,s:1},width,height)
  const points=[]
  if(!v.three){
    points.push([scene.x0-base.x,scene.y0-base.y,0],[scene.x1-base.x,scene.y1-base.y,0])
@@ -451,8 +400,8 @@ function frameGeometry(scene,base){
    const ax=Math.cos(cam.tiltY),bx=Math.sin(cam.tiltY),ay=Math.cos(cam.tiltX),by=Math.sin(cam.tiltX)
    for(const {n,w,h,z,thick,top} of scene.items){
      const host=inkHost(n)
-     if(host){
-       const {point,face}=inkOnFace(n,host,cam)
+     if(host||freeInk(n)){
+       const {point,face}=host?inkOnFace(n,host,cam):cardPose(n,cam,z)
        const plane=planeAt(face,point,1,0,0)
        for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){
          const c=plane.screen(x,y)
@@ -460,7 +409,7 @@ function frameGeometry(scene,base){
        }
        continue
      }
-     const flat=flatCard(n)||v.front
+     const flat=!freeInk(n)&&v.front
      for(const plane of thick?[z,z-thick]:[z]){
        const p=cam.project(n.x,n.y,plane)
        for(const x of [-w/2,w/2])for(const y of [-h/2-top,h/2+top]){
@@ -511,69 +460,87 @@ function roomFit(geom,rect,ceiling,nearest){
  const mid=cam.atDepth(cam.cx+shiftX,cam.cy+shiftY)
  return {s,x:bound(mid.x),y:bound(mid.y),cz:bound(mid.z)}
 }
-function overview(scene=frameMembers(),rooms=viewRooms()){
+function overview(scene=frameMembers(),rooms=viewRooms(),ceiling=1){
  if(!scene)return {x:0,y:0,cz:0,s:1}
  const geometry=frameGeometry(scene,scene.center)
  let best=null
  for(const room of rooms){
-   const result=roomFit(geometry,room,1,false)
+   const result=roomFit(geometry,room,ceiling,false)
    if(!best||result.s>best.s)best=result
  }
  return best
 }
+function cornersInside(points,room){
+ return !!points?.length&&points.every(p=>p.x>=room.left-.5&&p.x<=room.right+.5&&p.y>=room.top-.5&&p.y<=room.bottom+.5)
+}
 function insideRoom(room){
- for(const p of positions.values())for(const v of p.corners){
-   if(v.x<room.left-.5||v.x>room.right+.5||v.y<room.top-.5||v.y>room.bottom+.5)return false
- }
+ for(const p of positions.values())if(!cornersInside(p.corners,room))return false
  return positions.size>0
+}
+// For an automatic adjustment use the smallest pan possible, and shrink only
+// if no translation can keep the visible cards together. Never zoom in.
+function edgeFrame(base,room,added=null){
+ const scene=frameMembers({room,added})
+ if(!scene)return null
+ const next=roomFit(frameGeometry(scene,base),room,base.s,true)
+ if(!prefs().autoZoomFloor&&next.s<editFloor())next.s=Math.min(base.s,editFloor())
+ if(Math.abs(next.s-base.s)<1e-8)next.s=base.s
+ if(!base.three)next.cz=base.cz||0
+ return ['x','y','s','cz'].some(k=>Math.abs(next[k]-(base[k]||0))>1e-7)?next:null
+}
+function fitAfterEdit(added=null){
+ if(atlas)return
+ const room=editRoom()
+ if(added&&added.every(n=>cornersInside(positions.get(n.id)?.corners,room)))return
+ const next=edgeFrame(b.view,room,added&&new Set(added.map(n=>n.id)))
+ if(!next)return false
+ Object.assign(b.view,next);return true
 }
 function beginEdgeCheck(g){
  // Never pull the user out of a deliberately zoomed-in detail.
- const room=viewRooms(false)[0]
+ const room=editRoom()
  if(insideRoom(room))g.room=room
 }
 function followEdge(g){
  if(!g?.room||!g.reframe)return
  g.reframe=false
- const scene=frameMembers()
- if(!scene)return
- const next=roomFit(frameGeometry(scene,g.view),g.room,g.view.s,true)
- if(Math.abs(next.s-g.view.s)<1e-8)next.s=g.view.s
- if(g.entry){
-   // Undo must not move the camera if this edit never affected it.
-   if(['x','y','s','cz'].some(k=>Math.abs(next[k]-(g.view[k]||0))>1e-7))g.entry.frame=canvasFrame(g.view)
-   else delete g.entry.frame
+ // Project just the handle's card in the original camera. Reusing the
+ // adjusted camera would alternate between fitting and undoing the fit.
+ const n=g.node,cam=g.cam
+ const {point,face}=cardPose(n,cam,depth(n))
+ const corners=solidBounds(n,cam,face,point,g.w,g.h).corners
+ const next=cornersInside(corners,g.room)?null:edgeFrame(g.view,g.room)
+ if(next){
+   if(g.entry)g.entry.frame=canvasFrame(g.view)
+   Object.assign(b.view,next);g.edgeAdjusted=true
+ }else if(g.edgeAdjusted){
+   Object.assign(b.view,canvasFrame(g.view));g.edgeAdjusted=false
+   if(g.entry)delete g.entry.frame
  }
- Object.assign(b.view,next)
 }
-// All user zoom paths share the same floor. Above it, the wheel or pinch
-// remains anchored on the pointer. At the limit, fully frame the board.
+// The edit zoom limit is independent from the read-only atlas framing.
+function editFloor(){
+ return clamp((prefs().minZoom||20)/100,.01,1)
+}
+function zoomFloor(scene,rooms){
+ const fixed=editFloor()
+ return prefs().autoZoomFloor?Math.min(fixed,overview(scene,rooms).s):fixed
+}
 function setViewScale(to,x,y,anchor,initial,minimum,job){
  const v=b.view
- const limit=to<initial-1e-8&&to<=1.35?(minimum||overview()):null
- if(limit&&to<=limit.s+1e-8){
-   // After a deletion or a turn, zooming out must never enlarge a card.
-   const s=Math.min(initial,limit.s)
-   if(Math.abs(v.s-s)<1e-8&&(!positions.size||(job?job.inBounds:viewRooms().some(insideRoom))))return
-   Object.assign(v,limit,{s})
-   return
- }
- v.s=clamp(to,VIEW_EPS,3)
- translateView(v,v,anchor,(job?burstCamera(v,job):cameraForView()).atDepth(x,y))
- if(limit&&limit.s<1&&to<limit.s*1.35){
-   // Converge to the overview over the last part of an off-centre gesture,
-   // avoiding a sudden jump from the wheel or pinch anchor at the floor.
-   const start=Math.min(initial,limit.s*1.35)
-   const part=clamp((start-to)/(start-limit.s),0,1)
-   for(const k of ['x','y','cz'])v[k]=(v[k]||0)*(1-part)+limit[k]*part
- }
+ const lower=typeof minimum==='number'?minimum:zoomFloor()
+ v.s=clamp(to,Math.min(initial,lower),3)
+ const dest=(job?burstCamera(v,job):cameraForView()).atDepth(x,y)
+ translateView(v,v,anchor,dest)
 }
-function zoomTo(to,x=stage.clientWidth/2,y=stage.clientHeight/2,continuous=false){
+function zoomTo(to,x=stage.clientWidth/2,y=stage.clientHeight/2,continuous=false,limit=null){
+ if(atlas)return
  const v=b.view
- setViewScale(to,x,y,cameraForView().atDepth(x,y),v.s)
+ setViewScale(to,x,y,cameraForView().atDepth(x,y),v.s,limit)
  if(continuous){if(v.three)wheelMotion();requestLayout();deferSave()}else{layout();save()}
 }
 function fit(orbit=false){
+ if(atlas)return
  const v=b.view,scene=frameMembers()
  if(orbit===true&&scene){
    Object.assign(v,scene.center);fitOrbit();return
@@ -587,17 +554,23 @@ let zoomBurst=null
 function burstCamera(v,job){
  return camera(v,job.width,job.height,false,job.lens*v.s)
 }
+function releaseFlatLayers(job){
+ if(job.scalingCards){
+   cards.style.removeProperty('transform')
+   cards.classList.remove('scalingPlane')
+ }
+ if(job.scalingWires){
+   wires.style.removeProperty('transform')
+   wires.classList.remove('scalingLinks')
+ }
+}
 function stopWheel(redraw=true){
  const job=zoomBurst
  if(!job)return
  zoomBurst=null
+ releaseFlatLayers(job)
  cancelAnimationFrame(job.frame)
  clearTimeout(job.idle)
- if(job.plane){
-   stage.classList.remove('wheelPlane')
-   cards.style.removeProperty('transform')
-   wires.style.removeProperty('transform')
- }
  if(job.changed){
    if(redraw&&job.board===b)layout()
    deferSave()
@@ -617,50 +590,80 @@ function measureWheel(job){
    job.lens=cameraLens(view)
    job.items=job.scene?.items||[]
    for(const row of job.items)row.el=elements.get(row.n.id)
-   job.base=burstCamera(view,job)
-   job.rooms=viewRooms()
-   job.fit=overview(job.scene,job.rooms)
-   job.inBounds=job.rooms.some(insideRoom)
+   job.lines=relations()
+   job.minimum=zoomFloor(job.scene)
+   job.project=job.plane
  }finally{layoutIndex=null}
  job.ready=true
 }
-// All elements of a flat board have the same change of transform. Keep its
-// two layers intact and materialize any previously culled cards as they enter.
-function paintFlatZoom(job){
- const v=b.view,a=job.start,k=v.s/a.s
- const cam=cameraNow=burstCamera(v,job)
- const x=(1-k)*cam.cx+(a.x-v.x)*v.s,y=(1-k)*cam.cy+(a.y-v.y)*v.s
- const matrix='matrix('+k+',0,0,'+k+','+x+','+y+')'
- if(!job.painted){
-   stage.classList.add('wheelPlane')
-   for(const row of job.items)row.offscreen=row.el.style.visibility==='hidden'
-   job.painted=true
+// Wheel, pinch and pan share the same affine transform in 2D. The
+// compositor moves the existing faces as one layer. Keep full
+// precision in the input model and clip at the stage, never at the old view.
+function movePlane(job,v,cam,matrix){
+ const a=job.start,s=v.s
+ if(!job.scalingCards){
+   job.scalingCards=true
+   cards.classList.add('scalingPlane')
  }
- cards.style.transform=matrix;wires.style.transform=matrix
+ cards.style.transform=matrix
+ const padding=96
  for(const row of job.items){
-   const {n,w,h,el}=row
-   const pt=cam.project(n.x,n.y,0),hw=w*pt.s/2,hh=h*pt.s/2
-   const l=pt.x-hw,r=pt.x+hw,t=pt.y-hh,d=pt.y+hh
-   const outside=r< -96||l>job.width+96||d< -96||t>job.height+96
-   if(row.offscreen!==outside){
-     el.style.visibility=outside?'hidden':'visible'
-     if(!outside){
-       const orig=job.base.project(n.x,n.y,0)
-       el.style.left=cam.cx+'px';el.style.top=cam.cy+'px'
-       el.style.zIndex=String(flatCard(n)?3000000+2*row.i:n.type==='group'?2:320000+2*row.i)
-       el.style.transform='translate(-50%,-50%) translate('+orig.dx+'px,'+orig.dy+'px) scale('+a.s+')'
+   const {n,el}=row
+   // At 120+ Hz avoid five allocations per visible face per tick.
+   // These points belong only to the temporary, orthographic projection.
+   const p=row.flatPoint??={back:false,edge:false,inset:0,d:0,corners:[{},{},{},{}]}
+   p.dx=(n.x-v.x)*s;p.dy=(n.y-v.y)*s;p.s=s
+   const x=p.x=cam.cx+p.dx,y=p.y=cam.cy+p.dy
+   let w=row.w*s*.5,h=row.h*s*.5
+   const visible=x+w>=-padding&&x-w<=job.width+padding&&y+h>=-padding&&y-h<=job.height+padding
+   // Only an entering card needs its local transform. Cards in the original
+   // view stay untouched, including their images and editable descendants.
+   if(visible&&el.style.visibility==='hidden'){
+     if(el._lite||el._parked){
+       detailFor(n,el,p,cam,new Map())
+       const size=measureFace(n,el)
+       row.w=size.w;row.h=size.h;w=size.w*s*.5;h=size.h*s*.5
      }
-     row.offscreen=outside
+     const style=el.style
+     style.left=cam.cx+'px';style.top=cam.cy+'px'
+     style.zIndex=String(planeOrder(n,row.i))
+     style.transform='translate(-50%,-50%) translate('+((n.x-a.x)*a.s)+'px,'+((n.y-a.y)*a.s)+'px) scale('+a.s+')'
+     style.visibility='visible'
    }
-   pt.corners=[{x:l,y:t},{x:r,y:t,s:pt.s},{x:r,y:d},{x:l,y:d}]
-   pt.back=pt.edge=false;pt.port=pt.corners[1]
-   positions.set(n.id,pt)
+   const c=p.corners
+   c[0].x=c[3].x=x-w;c[1].x=c[2].x=x+w
+   c[0].y=c[1].y=y-h;c[2].y=c[3].y=y+h
+   c[0].s=c[1].s=c[2].s=c[3].s=s
+   p.port=selected.has(n.id)?c[1]:null
+   positions.set(n.id,p)
  }
- const label=v.s<.01?'<1%':Math.round(v.s*100)+'%'
- if(job.label!==label){$('#percent').textContent=label;job.label=label}
+}
+function paintFlatZoom(job){
+ const v=b.view,cam=cameraNow=burstCamera(v,job)
  drawGrid(cam,job.width,job.height)
- if(mode==='connect')previewWire()
- refreshOutlines();renderPorts()
+ const a=job.start,k=v.s/a.s
+ const x=(1-k)*cam.cx+(a.x-v.x)*v.s,y=(1-k)*cam.cy+(a.y-v.y)*v.s
+ const matrix='matrix('+[k,0,0,k,x,y].join(',')+')'
+ const rebase=syncCardLevel(v)||k<.56||k>1.55||Math.abs(x)>job.width*1.5||Math.abs(y)>job.height*1.5
+ const shared=!rebase&&(job.items.length>=10||job.contact&&job.items.length>0)&&!editor&&mode==='select'
+ if(shared)movePlane(job,v,cam,matrix)
+ else{
+   if(job.scalingCards)cards.style.removeProperty('transform')
+   const rows=projectRows(job,v,cam)
+   for(const row of rows)writeProjection(row,cam,v,job.width,job.height,false,rows.length)
+ }
+ if(!rebase&&(shared||job.lines.length>=8)&&strokeNodes.size&&mode!=='connect'){
+   if(!job.scalingWires)wires.classList.add('scalingLinks')
+   job.scalingWires=true
+   wires.style.transform=matrix
+ }else{
+   if(job.scalingWires)wires.style.removeProperty('transform')
+   renderLines(cam,job.lines)
+ }
+ // Re-anchor both layers in one frame on long zooms. Always re-render the
+ // precise camera once on release, before subsequent pointer input.
+ if(rebase)job.start={...v}
+ publishZoom(v.s);refreshOutlines();renderPorts()
 }
 function wheelTick(job,now){
  if(job!==zoomBurst)return
@@ -670,6 +673,7 @@ function wheelTick(job,now){
  const v=b.view,x=job.clientX-job.left,y=job.clientY-job.top
  const elapsed=clamp(now-job.lastFrame,8,64)
  job.lastFrame=now
+ job.target=Math.max(job.target,Math.log(Math.min(v.s,job.minimum)))
  const distance=job.target-Math.log(v.s)
  // A high-resolution pad already supplies small steps. Ease the large notches
  // on a mouse, with a short time limit so reversing direction feels immediate.
@@ -677,7 +681,7 @@ function wheelTick(job,now){
  const requested=Math.exp(finish?job.target:Math.log(v.s)+distance*(1-Math.exp(-elapsed/22)))
  const prev=v.s,prevX=v.x,prevY=v.y
  const anchor=burstCamera(v,job).atDepth(x,y)
- setViewScale(requested,x,y,anchor,prev,job.fit,job)
+ setViewScale(requested,x,y,anchor,prev,job.minimum,job)
  if(v.s!==prev||v.x!==prevX||v.y!==prevY){
    job.changed=true
    layoutIndex=job.index
@@ -686,17 +690,32 @@ function wheelTick(job,now){
      else paintScene(job)
    }finally{layoutIndex=null}
    if(memoStrip)queueMemoPosition()
-   job.inBounds=job.fit.s>=v.s&&job.rooms.some(insideRoom)
  }
  if(!finish&&Math.abs(v.s-prev)>1e-10&&Math.abs(Math.log(v.s)-job.target)>.00001)
    job.frame=requestAnimationFrame(t=>wheelTick(job,t))
  else job.target=Math.log(v.s)
 }
+function handleStageWheel(e){
+ e.preventDefault()
+ if(gesture?.type==='box')return
+ // Only the card under the pointer may consume the wheel. A zoom gesture
+ // stays with the camera even if a selected card moves under the cursor.
+ const card=e.target.closest('.card')
+ if(card&&selected.has(card.dataset.id)&&mode==='select'&&!zoomBurst&&!e.ctrlKey&&!e.metaKey){
+   const horizontal=e.target.closest('.dataScroll,.plot')
+   if(horizontal&&(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))&&horizontal.scrollWidth>horizontal.clientWidth+1){
+     horizontal.scrollLeft+=e.deltaX||e.deltaY;return
+   }
+   const scroll=e.target.closest('.cardContent')
+   if(scroll&&scroll.scrollHeight>scroll.clientHeight+1){scroll.scrollTop+=e.deltaY;return}
+ }
+ queueWheel(e)
+}
 function queueWheel(e){
  if(!ready||gesture||!e.deltaY)return
  if(flight)stopFly()
  if(rotationFrame)stopOrbit()
- if(pendingLayout)layout()
+ if((pendingLayout||flatGestureJob)&&!zoomBurst)layout()
  const v=b.view,now=performance.now()
  const amount=e.deltaY*(e.deltaMode===2?innerHeight:e.deltaMode===1?16:1)
  const delta=-clamp(amount,-180,180)*.0018
@@ -707,13 +726,16 @@ function queueWheel(e){
  }
  if(job.dir&&job.dir!==Math.sign(delta))job.target=Math.log(v.s)
  job.dir=Math.sign(delta)
- const min=job.fit?Math.min(v.s,job.fit.s):VIEW_EPS
+ const min=Math.min(v.s,job.minimum??VIEW_EPS)
  job.target=clamp(job.target+delta,Math.log(min),Math.log(3))
  job.time=now;job.clientX=e.clientX;job.clientY=e.clientY
  job.ease=Math.abs(amount)>=32&&motionAllowed()
  if(!job.frame)job.frame=requestAnimationFrame(t=>wheelTick(job,t))
  clearTimeout(job.idle)
- job.idle=setTimeout(()=>{if(job===zoomBurst)finishWheel()},136)
+ job.idle=setTimeout(()=>{
+   if(job!==zoomBurst)return
+   finishWheel()
+ },136)
 }
 // Settle pending input before a click, a drag or the app losing focus.
 function finishWheel(){
@@ -725,7 +747,9 @@ function finishWheel(){
  stopWheel()
 }
 for(const event of ['pointerdown','keydown','blur','resize','contextmenu','pagehide']){
- window.addEventListener(event,finishWheel,true)
+ window.addEventListener(event,e=>{
+   if(zoomBurst&&!e.target?.closest?.('header,#drawer,#menu,#modal,#layoutInfo'))finishWheel()
+ },true)
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)finishWheel()})
 
@@ -766,63 +790,13 @@ function faceWindow({w,h,p,face},v){
  const hi=(a,max)=>Math.min(max,Math.ceil((Math.max(...a)+8)/192)*192)
  return {x:lo(xs),y:lo(ys),r:hi(xs,w),b:hi(ys,h)}
 }
-function measurePicture(row){
- const {el,n}=row
- if(!n.size||Math.max(row.w,row.h)<1400||!n.data||/^data:image\/(gif|webp|apng|svg)/i.test(n.data))return
- const pic=el.querySelector('img.pic')
- if(!pic?.naturalWidth||!pic.complete)return
- const box=pic.parentElement
- const w=pic.clientWidth,h=pic.clientHeight
- if(!w||!h)return
- const left=pic.offsetLeft,top=pic.offsetTop
- const x=el.clientLeft+box.offsetLeft+left+pic.clientLeft-box.scrollLeft
- const y=el.clientTop+box.offsetTop+top+pic.clientTop-box.scrollTop
- row.picture={pic,left,top,w,h,x,y,bw:pic.offsetWidth,bh:pic.offsetHeight}
-}
-function clearPicture(el){
- const prev=el._window
- if(!prev)return
- prev.pic.classList.remove('tiled')
- prev.wrap.remove();prev.canvas.width=0
- el._window=null
-}
+// Clip large cards in page coordinates, retaining the source image
+// throughout the entire orbit. Never reconstruct it from a scaled bitmap.
 function resetLargeFace(el){
  if(el.style.clipPath)el.style.clipPath=''
- if(el._window)clearPicture(el)
-}
-function drawPictureWindow(el,m,bounds){
- const {pic,w,h,x,y,left,top,bw,bh}=m
- const sw=pic.naturalWidth,sh=pic.naturalHeight
- const scale=Math.min(w/sw,h/sh),mx=(w-sw*scale)/2,my=(h-sh*scale)/2
- const x0=Math.max(0,bounds.x-x-mx),y0=Math.max(0,bounds.y-y-my)
- const x1=Math.min(sw*scale,bounds.r-x-mx),y1=Math.min(sh*scale,bounds.b-y-my)
- const width=x1-x0,height=y1-y0
- let old=el._window
- if(old&&old.pic!==pic){clearPicture(el);old=null}
- const key=[x0,y0,width,height,left,top,bw,bh,sw,sh].join('/')
- if(old&&old.key===key&&old.source===pic._source)return
- // Never resize a canvas already presented on screen. Swap in a fully painted
- // buffer, retaining the source image node for input, export and 2D viewing.
- const wrap=document.createElement('div'),canvas=document.createElement('canvas')
- wrap.className='imageWindow';wrap.setAttribute('aria-hidden','true')
- Object.assign(wrap.style,{top:top+'px',left:left+'px',width:bw+'px',height:bh+'px'})
- if(width>0&&height>0){
-   const factor=Math.min(1/scale,2048/Math.max(width,height),Math.sqrt(2600000/(width*height)))
-   canvas.width=Math.max(1,Math.round(width*factor));canvas.height=Math.max(1,Math.round(height*factor))
-   Object.assign(canvas.style,{left:mx+x0+'px',top:my+y0+'px',width:width+'px',height:height+'px'})
-   const ctx=canvas.getContext('2d')
-   if(!ctx){clearPicture(el);return}
-   try{ctx.drawImage(pic,x0/scale,y0/scale,width/scale,height/scale,0,0,canvas.width,canvas.height)}
-   catch{clearPicture(el);return}
-   wrap.append(canvas)
- }
- if(old){old.wrap.replaceWith(wrap);old.canvas.width=0}
- else pic.after(wrap)
- el._window={key,pic,source:pic._source,canvas,wrap}
- pic.classList.add('tiled')
 }
 function limitSurface(row,v){
- const {el,n,w,h,p,picture}=row
+ const {el,n,w,h,p}=row
  // Hysteresis keeps glass and shadows from flickering near the threshold.
  const physical=p.s*Math.min(2,devicePixelRatio||1)
  const big=w*h*physical*physical>(el._large?1450000:2200000)||
@@ -835,16 +809,15 @@ function limitSurface(row,v){
  const sides=[bounds.y,w-bounds.r,h-bounds.b,bounds.x]
  const clip=sides.some(a=>a>0)?'inset('+sides.map(a=>(a||-40)+'px').join(' ')+')':''
  if(el.style.clipPath!==clip)el.style.clipPath=clip
- if(picture&&!p.back&&!p.edge&&Math.max(w,h)>=1400)drawPictureWindow(el,picture,bounds)
- else if(el._window)clearPicture(el)
  // When the visible patch is well inside the face no part of the shell
  // can be seen. Avoid rasterizing an enormous SVG backing for that case.
  return !p.edge&&sides.every(a=>a>48)
 }
 
-// A CSS perspective transform can put every thumbnail on its own composited
+// A CSS perspective transform can put every card on its own composited
 // layer. For a distant face use the derivative at its centre only when the
-// maximum displacement anywhere on the face is below 1/4 device pixel.
+// maximum displacement is below 1/4 device pixel (1/2 physical pixel
+// for a small photo preview). Zoomed photos retain the full projection.
 function thumbnailMatrix({n,el,face,p,w,h}){
  if(flatCard(n)||p.edge||p.d>=face.focal*.9)return ''
  const s=p.s,f=face.focal
@@ -858,17 +831,17 @@ function thumbnailMatrix({n,el,face,p,w,h}){
  // True screen displacement is L(u,v)/(1-dz). Bound |L| by the
  // two diagonals, then |L/(1-dz)-L| by radius*span/(1-span).
  const radius=Math.max(Math.hypot(a*w+c*h,b*w+d*h),Math.hypot(a*w-c*h,b*w-d*h))*.5
- const tolerance=el._thumbnail ? .25 : .18
+ const tolerance=face.fastRims&&n.type!=='image'&&radius<110?.72:el._smallPhoto ? (el._thumbnail ? .5 : .45) : (el._thumbnail ? .25 : .18)
  if(radius*depthSpan*(devicePixelRatio||1)>tolerance*(1-depthSpan))return ''
  return 'translate(-50%,-50%) matrix('+[a,b,c,d,x,y].join(',')+')'
 }
 function faceTransform(row,v,dense){
  const {n,el,p,face}=row
- if(!v.three||v.front||freeInk(n)){
+ if(!v.three||v.front&&!freeInk(n)){
    el._thumbnail=false
    return 'translate(-50%,-50%) translate('+(p.x-face.cx)+'px,'+(p.y-face.cy)+'px) scale('+p.s+')'
  }
- const thumb=dense&&thumbnailMatrix(row)
+ const thumb=(dense||el._smallPhoto)&&thumbnailMatrix(row)
  el._thumbnail=!!thumb
  return thumb||'translate(-50%,-50%) perspective('+face.focal+'px) translate3d('+p.dx+'px,'+p.dy+'px,'+p.d+'px) rotateX('+face.tiltX+'rad) rotateY('+face.tiltY+'rad) scale('+v.s+')'
 }

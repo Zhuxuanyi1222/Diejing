@@ -9,6 +9,7 @@ function convertAction(act,d){
  if(!['convertTodo','convertProgress'].includes(act))return false
  const n=here(d.id)
  if(!n||n.type!=='plain'||n.conditionOf)return true
+ if(n._lazy){openDetail(n,()=>convertAction(act,d));return true}
  endTyping();remember()
  const text=n.text
  if(act==='convertTodo'){
@@ -16,7 +17,7 @@ function convertAction(act,d){
    const labels=text.split(/\r?\n/).filter(s=>s.trim())
    n.rows=(labels.length?labels:['']).map(s=>({...row('check',s),done:!!n.conditionDone}))
  }else{
-   n.type='progress';n.title=text;n.progress=n.conditionDone?100:0
+   n.type='progress';n.title=text;nameNewCard(n,titlePool(b,n.id));n.progress=n.conditionDone?100:0
  }
  n.text='';delete n.size
  changeMode('select');renderCards();pickCard(n)
@@ -55,7 +56,8 @@ function snapCard(n,targets=null){
  const step=gridPitch(v.s)
  const delta=coord=>Math.round(coord/step)*step-coord
  const dx=delta(n.x-el.offsetWidth/2),dy=delta(n.y-el.offsetHeight/2)
- const dest=targets||b.items.filter(t=>t===n||t.parent===n.id)
+ const members=targets?null:familyIds([n.id])
+ const dest=targets||b.items.filter(t=>members.has(t.id))
  for(const card of dest){
    card.x=bound(card.x+dx);card.y=bound(card.y+dy)
  }
@@ -65,6 +67,8 @@ function releaseRow(goal,r){
  if(r?.cardId)releaseCondition(goal,r)
 }
 function hoverDestination(g,p){
+ const target=portalUnder(g,p)
+ if(target){clearHover();elements.get(target.id)?.classList.add('dropReady');return}
  const goal=goalDropAt(g,p)
  if(!goal){hoverBox(g,p);return}
  clearHover()

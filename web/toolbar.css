@@ -14,15 +14,14 @@ html[data-theme=dark] #area{--dockShade:0 7px 22px #0003,0 1px 5px #0002}
  top:auto;bottom:var(--bottom);background:var(--panel);box-shadow:var(--dockShade);
  animation:none;transition:none;touch-action:none;-webkit-touch-callout:none
 }
-html[data-glass=true]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
- background:linear-gradient(144deg,var(--glint) -70%,transparent 40%,var(--shade) 154%),var(--glaze);
+html[data-ui-glass=true]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
+ background:var(--uiHighlight) center / 100% 100% no-repeat,var(--glaze);
  border-color:var(--glint);
  backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
  box-shadow:var(--dockShade),0 0 0 1px var(--shade),inset 0 1px 1px var(--glint)
 }
-html[data-glass=true][data-material=clear]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
+html[data-ui-glass=true][data-material=clear]:not([data-contrast=true]) #area :is(#toolbar,#selection,#history){
  background-color:color-mix(in srgb,var(--panel) 35%,transparent);
- background-image:radial-gradient(160px 78px at var(--hx,15%) var(--hy,0%),var(--glint),transparent),linear-gradient(158deg,var(--glint) -68%,transparent 47%,var(--shade) 133%);
  backdrop-filter:blur(4px) saturate(160%);-webkit-backdrop-filter:blur(4px) saturate(160%)
 }
 html[data-motion=true] #area :is(#toolbar,#selection,#history):not([hidden]){animation:none}
@@ -44,7 +43,7 @@ body:not(.customizing) #area #modebar.brushBar:not([hidden]) ~ #history{display:
 #area #selection button.danger{color:var(--danger,#bd383d)}
 html[data-theme=dark] #area #selection button.danger{color:#ff959a}
 html[data-contrast=true] #area #selection button.danger{color:var(--ink)}
-#area :is(#toolbar,#selection,#history) button svg{
+#area :is(#toolbar,#selection,#history) button ui-icon{
  width:21px;height:21px;flex:0 0 21px;display:block;pointer-events:none;
  margin:0;color:inherit;stroke-width:1.8
 }
@@ -99,7 +98,7 @@ html[data-contrast=true] #dockHint{background:var(--ink);color:var(--panel)}
  display:inline-grid;place-items:center;cursor:grab;color:var(--tone);height:100%;width:34px;
  touch-action:none;flex:none;-webkit-touch-callout:none
 }
-.toolOrder .toolGrip svg{stroke-width:3.5}
+.toolOrder .toolGrip ui-icon{stroke-width:3.5}
 .toolOrder small{font-size:12px;white-space:nowrap;color:var(--muted)}
 #drawer .toolOrder button,#drawer .toolOrder .toolFixed{width:36px;height:36px;display:grid;place-items:center;flex:none}
 #drawer .toolOrder button[aria-checked=true]{color:var(--accent);background:var(--hover)}
@@ -111,8 +110,15 @@ html[data-contrast=true] #dockHint{background:var(--ink);color:var(--panel)}
  #drawer .toolOrder button,#drawer .toolOrder .toolFixed{width:32px}
  .toolOrder .toolGrip{width:29px}
  .toolOrder .toolName{gap:3px}
- .toolOrder .toolName svg{display:none}
+ .toolOrder .toolName ui-icon{display:none}
 }
 .fixedProgress{display:flex;align-items:center;gap:10px;pointer-events:none}
 .fixedProgress .bar{flex:1}
 .fixedProgress output{font-size:14px;font-variant-numeric:tabular-nums}
+#area #selection [data-a=depthDrag]{touch-action:none;cursor:ew-resize;user-select:none}
+#area #selection [data-a=depthDrag].depthActive{background:var(--hover)}
+#area #selection [data-a=depthDrag].depthActive::after{
+ content:"Z  " attr(data-depth);position:absolute;inset:0;display:grid;place-items:center;
+ color:var(--ink);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+#area #selection [data-a=depthDrag].depthActive>*{opacity:0}

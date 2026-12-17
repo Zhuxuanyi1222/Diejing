@@ -56,6 +56,13 @@ function addConditionCard(goal,card){
 }
 function storeConditions(goal,items,remembered){
  if(!items.length||!items.every(card=>conditionAccepts(goal,card)))return false
+ if(items.some(n=>n._lazy)){
+   const owner=b
+   Promise.all(items.map(n=>materialize(n,owner))).then(ok=>{
+     if(owner===b&&ok.every(Boolean)&&here(goal.id)===goal&&items.every(n=>here(n.id)===n))storeConditions(goal,items,remembered)
+   })
+   return true
+ }
  endTyping()
  if(!remembered)remember()
  for(const card of items)addConditionCard(goal,card)
@@ -106,9 +113,9 @@ function conditionPosition(goal,card,point){
      if(y<hi)y=hi
    }
  }
- const position=cam.atDepth(x,y,a?.d||0)
+ const pos=cam.atDepth(x,y,a?.d||0)
+ const position=b.view.three?dropOnPlane(cam,x,y,depth(card),pos):pos
  card.x=bound(position.x);card.y=bound(position.y)
- if(b.view.three)card.shift=clamp(position.z/b.view.gap-card.z,-50,50)
 }
 // Used by the editor when the parent/row is deleted or its type is changed.
 function releaseCondition(goal,r){
@@ -118,6 +125,7 @@ function releaseCondition(goal,r){
  if(!card||card.conditionOf!==goal.id)return null
  writeCondition(card,r)
  card.conditionOf=null;card.parent=null
+ if(card.title)nameNewCard(card,titlePool(b,card.id))
  conditionPosition(goal,card)
  return card
 }
@@ -127,19 +135,24 @@ function conditionAsCard(goal,r){
  const ref=r.kind==='ref'&&here(r.ref)
  if(ref&&!ref.box&&!ref.conditionOf)return ref
  const card=make(r.kind==='number'?'progress':ref?'goal':'list',goal.x,goal.y)
- card.z=goal.z
  card.conditionWeight=r.weight||1
  if(card.type==='progress')writeCondition(card,r)
  else if(ref){card.title=titleOf(ref);card.rows=[{...r}]}
  else card.rows=[{...row('check',r.label),done:!!r.done}]
+ if(card.title)nameNewCard(card,titlePool(b))
  b.items.push(card)
  return card
 }
 function extractCondition(goal,i,point){
  if(goal?.type!=='goal'||!goal.rows[i])return
- endTyping();remember()
  const r=goal.rows[i]
- const existing=r.kind==='ref'&&!r.cardId&&here(r.ref)
+ // Unpacking a stored card or locating its current target adds no card.
+ // A free-form row, however, needs space before the original row is removed.
+ const stored=r.cardId&&here(r.cardId)?.conditionOf===goal.id
+ const ref=r.kind==='ref'&&here(r.ref)
+ const existing=!stored&&ref&&!ref.box&&!ref.conditionOf?ref:null
+ if(!stored&&!existing&&!canFitCards(b,1))return
+ endTyping();remember()
  const card=conditionAsCard(goal,r)
  goal.rows.splice(i,1)
  // An ordinary link can already own a position. Keep it when detaching by tap.
@@ -148,8 +161,11 @@ function extractCondition(goal,i,point){
    conditionPosition(goal,card,point)
  }
  changeMode('select');renderCards();pickCard(card)
- if((card!==existing||point)&&snapCard(card))layout()
- if(!point)focusOn(card,Math.min(1,b.view.s))
+ if(card!==existing||point){
+   const snapped=snapCard(card)
+   if(separateCards([card])||snapped)layout()
+ }
+ if(!point&&card===existing)focusOn(card)
  else revealNew(card)
  save();animateEntry(card)
  toast(existing===card?'已移除关联并定位原卡片':'已取出为独立卡片')
@@ -213,7 +229,7 @@ function conditionRow(p,i,n,bodyHtml){
  // A one-task card remains checkable inside its goal. Its label still opens
  // the original list, so editing or adding another task keeps the same id.
  if(p.ref?.type==='list'&&p.r.cardId===p.ref.id&&p.ref.rows.length===1){
-   const list=p.ref,key=esc(list.id),label=longTextCount(list.title)||longTextCount(list.rows[0].label)?surfaceTitle(list):list.title.trim()||list.rows[0].label.trim()||'待办事项'
+   const list=p.ref,key=esc(list.id),label=list.title.trim()||list.rows[0].label.trim()||'待办事项'
    bodyHtml=`<div class="task ${p.complete?'finished':''}">${checkbox(p.complete,`data-id="${key}" data-index="0"`)}<button class="followRef ellipsis" data-a="follow" data-id="${key}" title="打开待办事项">${esc(label)}</button></div>`
  }
  const handle=btn('conditionOrder','sixDots',title,'conditionHandle',attrs)
@@ -246,7 +262,6 @@ function conditionAction(act,d,el){
 
 
 function setupConditions(){
- icons.conditionUp='M6 15l6-6 6 6'
  let drag=null,raf=0
  function clear(){
    if(!drag)return

@@ -2,8 +2,8 @@
 'use strict'
 let pendingBox=null
 const cellLabel=(n,i,j)=>n.type==='table'?`第 ${i+1} 行第 ${j+1} 列`:`第 ${i+1} 项${j?'数值':'名称'}`
-function insertItems(){
- return [...new Set([...insertOverflow(),'table','progress','module'])].map(t=>item(t,t,names[t])).join('')+divider+item('link','link','链接')+item('group','group','分组')+item('file','file','添加文件')
+function insertItems(atPointer=false){
+ return [...new Set([...insertOverflow(),'board','table','progress','module'])] .map(t=>t==='board'&&atPointer?item('fromHere',t,names[t],'data-type="board"'):item(t,t,names[t])).join('')+divider+item('link','link','链接')+item('group','group','分组')+item('file','file','添加文件')
 }
 function isPlot(n){return n?.type==='bars'||n?.type==='pie'}
 function chartSource(n,i){
@@ -103,7 +103,7 @@ function chartLinkAction(act,d,n){
 function cellHtml(n,i,j){
  const val=n.cells[i][j],table=n.type==='table',source=chartSource(n,i)
  if(j===1&&source)return `<button class="boundValue" data-a="rowSources" data-id="${n.id}" data-index="${i}" title="${esc(surfaceTitle(source))}" aria-label="更改第 ${i+1} 项的进度关联">${ratioStr(chartValue(source)/100)}</button>`
- return writable(`cell-${i}-${j}`,val,table?i?'填写':'列名':j?'数值':source?surfaceTitle(source):'名称','cell')
+ return writable(`cell-${i}-${j}`,val,table?'':j?'数值':source?surfaceTitle(source):'名称','cell')
 }
 function plot(n){
  const rows=chartRows(n),solo=rows.length===1&&!!chartSource(n,0)
@@ -177,9 +177,9 @@ function dataBody(n){
    const leading=table?'':`<td><i class="spot" style="background:var(--slice${i%8})"></i></td>`
    const link=table?'':`<td>${btn('rowSources','link',name,'iconbtn linkMeter'+(source?' hasMeter':''),id+' '+attrs)}</td>`
    const percent=n.type==='pie'&&!p.solo?`<td class="percentCell">${p.percentages[i]}</td>`:''
-   return `<tr>${leading}${row.map((v,j)=>`<td>${cellHtml(n,i,j)}</td>`).join('')}${percent}${link}<td>${c('minusRow','close','删除第 '+(i+1)+' 行',attrs)}</td></tr>`
+   return `<tr>${leading}${row.map((v,j)=>`<td>${cellHtml(n,i,j)}</td>`).join('')}${percent}${link}${table?'':`<td>${c('minusRow','close','删除第 '+(i+1)+' 行',attrs)}</td>`}</tr>`
  }).join('')
- body+=`<div class="dataScroll"><table class="dataSheet">${table?`<thead><tr>${n.cells[0].map((_,j)=>`<th><span>第 ${j+1} 列</span>${c('minusCol','close','删除第 '+(j+1)+' 列',`data-index="${j}"`)}</th>`).join('')}<th></th></tr></thead>`:''}<tbody>${lines}</tbody></table></div>`
+ body+=`<div class="dataScroll"><table class="dataSheet"><tbody>${lines}</tbody></table></div>`
  return body+`<div class="miniActions">${action('plusRow','plus',table?'添加行':'添加数据','textbtn',id)}${table?action('plusCol','plus','添加列','textbtn',id):action('swapPlot',n.type==='pie'?'bars':'pie',n.type==='pie'?'柱状图':'饼状图','textbtn',id)}</div>`
 }
 function changeCells(n,rows,cols){
@@ -220,7 +220,23 @@ function advanceCell(n,i,j,e){
  if(i>=n.cells.length){remember();if(!changeCells(n,i+1,n.cells[0].length))return;save()}
  renderCards();editHere(n,`cell-${i}-${j}`)
 }
+function tableCellAt(n,target){
+ const td=target?.closest?.('article.table .dataSheet tbody td')
+ if(!td||td.closest('article')?.dataset.id!==n.id)return null
+ const row=td.parentElement.sectionRowIndex,col=td.cellIndex
+ return n.cells?.[row]?.[col]===undefined?null:{row,col,td}
+}
+function cellCommands(n,cell){
+ const {row,col,td}=cell,id=`data-id="${n.id}"`
+ document.querySelector('.cellFocus')?.classList.remove('cellFocus')
+ td.classList.add('cellFocus')
+ return item('editCell','edit','编辑单元格',id+` data-row="${row}" data-col="${col}"`)+
+   item('minusRow','trash',n.cells.length===1?'清空最后一行':'删除第 '+(row+1)+' 行',id+` data-index="${row}"`)+
+   item('minusCol','trash',n.cells[0].length===1?'清空最后一列':'删除第 '+(col+1)+' 列',id+` data-index="${col}"`)
+}
 function adjustData(n,act,i){
+ if(!n?.cells)return
+ if((act==='minusRow'||act==='minusCol')&&(!Number.isInteger(i)||i<0||i>=(act==='minusRow'?n.cells.length:n.cells[0].length)))return
  endTyping();remember()
  const rows=n.cells.length,cols=n.cells[0].length
  if(act==='plusRow'||act==='plusCol'){
@@ -237,10 +253,11 @@ function adjustData(n,act,i){
  renderCards();toolsState();save()
 }
 function previewInBox(c){
- const count=longTextCount(c.text)||largeBlockCount(c)||longTextCount(c.url)||longTextCount(c.filename)
- if(count&&c.type!=='image')return foldedText(count)
+ if(c.type==='image'&&imageHeld(c))return pausedPicture(c,'boxPic')
+ if(c.type==='image')return `<img class="boxPic" data-box-photo="${esc(c.id)}" alt="${esc(surfaceTitle(c))}" decoding="async" draggable="false">`
+ if(c._lazy)return ''
  const t=c.type,h=['plain','note','pen'].includes(t)?esc(c.text||''):''
- if(t==='image')return `<img class="boxPic" src="${c.data}" alt="${esc(surfaceTitle(c))}" draggable="false">`
+
  if(t==='table')return '<table>'+c.cells.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</table>'
  if(c.cells)return `<div data-preview-chart="${c.id}">${chartPreview(c)}</div>`
  if(t==='list'||t==='goal'){
@@ -252,11 +269,11 @@ function previewInBox(c){
  return h||esc(c.url||c.filename||'暂无正文')
 }
 function boxBody(n){
- const children=b.items.filter(c=>c.box===n.id)
+ const children=typeof childrenByBox!=='undefined'?childrenByBox.get(n.id)||[]:b.items.filter(c=>c.box===n.id)
  const id=`data-id="${n.id}"`
  const list=n.folded?'':children.map(c=>{
    const cid=`data-id="${c.id}"`,open=!!c.openInBox,image=c.type==='image',label=surfaceTitle(c)
-   const thumb=image&&!open?`<img class="boxThumb" src="${c.data}" alt="" draggable="false">`:ic(c.type,17)
+   const thumb=image&&!open&&imageHeld(c)?pausedPicture(c,'boxThumb'):image&&!open?`<img class="boxThumb" data-box-photo="${esc(c.id)}" alt="" decoding="async" draggable="false">`:ic(c.type,17)
    const name=image&&!prefs().imageNames?'图片':label
    const preview=open?`<div class="boxPreview${image?' photoPreview':''}">${previewInBox(c)}</div>`:''
    return `<div class="boxItem"><div class="stowed"><button class="boxToggle" data-a="peekBox" ${cid} aria-expanded="${open}" aria-label="${open?'收起':'展开'} ${esc(name)}">${ic(open?'down':'right',15)}${thumb}<span class="ellipsis">${esc(name)}</span></button>${btn('takeOut','unbox','取出 '+name,'iconbtn',cid)}</div>${preview}</div>`
@@ -265,7 +282,7 @@ function boxBody(n){
  const toggleAll=children.length?action('peekAll',allOpen?'fold':'down',allOpen?'收起全部':'展开全部','textbtn',id):''
  return `<div class="boxHead"><span>${children.length} 项</span>${toggleAll}${action('foldBox',n.folded?'down':'fold',n.folded?'展开模块':'折叠模块','textbtn',id)}</div>${n.folded?'':`<div class="boxList">${list||'拖入卡片或图片'}</div>`}<div class="miniActions">${action('chooseIn','plus','收纳卡片','textbtn',id)}${action('importIn','image','导入图片','textbtn',id)}</div>`
 }
-const packable=n=>n&&!n.box&&!n.conditionOf&&!['module','group'].includes(n.type)
+const packable=n=>n&&!n.box&&!n.conditionOf&&!['module','group','board'].includes(n.type)
 function boxActions(n){
  if(!packable(n)||!b.items.some(t=>t.type==='module'))return ''
  return item('moveIn','module','移入收纳模块',`data-id="${n.id}"`)
@@ -304,11 +321,17 @@ function takeOut(n){
  if(!host||!positions.has(host.id))return
  remember()
  const cam=cameraForView(),a=positions.get(host.id)
- const center=cam.atDepth(a.x+Math.min(355*b.view.s,cam.cx*1.2),a.y+20,a.d)
+ const x=a.x+Math.min(355*b.view.s,cam.cx*1.2),y=a.y+20
+ const target=cam.atDepth(x,y,a.d)
+ const center=b.view.three&&n.type!=='pen'?dropOnPlane(cam,x,y,depth(n),target):target
  n.box=null;n.x=center.x;n.y=center.y
- if(b.view.three)n.shift=clamp(center.z/b.view.gap-n.z,-50,50)
+ if(n.title)nameNewCard(n,titlePool(b,n.id))
+ if(b.view.three&&n.type==='pen')n.shift=clamp(center.z/b.view.gap-n.z,-50,50)
  if(n.type==='pen')b.hideMarks=false
- changeMode('select');renderCards();if(snapCard(n))layout();pickCard(n);focusOn(n);save();animateEntry(n)
+ changeMode('select');renderCards()
+ const snapped=snapCard(n)
+ if(separateCards([n])||snapped)layout()
+ pickCard(n);revealNew(n);save();animateEntry(n)
 }
 function specialAction(act,d,el){
  const n=here(d.id)
@@ -319,6 +342,7 @@ function specialAction(act,d,el){
    menu.style.left=clamp(rect.x-menu.offsetWidth/2+rect.width/2,10,innerWidth-menu.offsetWidth-10)+'px'
    menu.style.top=clamp(rect.top>menu.offsetHeight+18?rect.top-menu.offsetHeight-14:rect.bottom+12,8,Math.max(8,innerHeight-menu.offsetHeight-8))+'px';menuCard='insert';return true
  }
+ case 'editCell':if(n?.type==='table'&&n.cells[+d.row]?.[+d.col]!==undefined)editHere(n,'cell-'+d.row+'-'+d.col);return true
  case 'plusRow':case 'plusCol':case 'minusRow':case 'minusCol':case 'swapPlot':adjustData(n,act,+d.index);return true
  case 'chooseIn':case 'moveIn':chooseBox(n,el);return true
  case 'stow':if(packable(n)&&here(d.box)?.type==='module'){remember();rememberBox([n],here(d.box))}return true

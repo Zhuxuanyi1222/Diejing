@@ -6,30 +6,34 @@ const themeInk=()=>darkMode()?'#f5f6f9':'#191b1f'
 const paper=()=>({dot:prefs()?.contrast?(darkMode()?'#747474':'#999999'):darkMode()?'#383838':'#d4d4d4'})
 const flatCard=n=>n.type==='pen'
 const visibleItem=n=>!n.box&&!n.conditionOf&&(n.type!=='pen'||!b.hideMarks&&inkVisible(n))
-const boundsFor=(n,c,p,w,h)=>freeInk(n)?[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>({x:p.x+i*p.s*w/2,y:p.y+j*p.s*h/2})):c.corners(p,w,h)
-icons.upArrow='M12 2 20 21l-8-4-8 4Z'
+const boundsFor=(n,c,p,w,h)=>c.corners(p,w,h)
 try{document.documentElement.dataset.theme=localStorage.getItem('diejing.theme')||'light'}catch{}
 const motionTime=ms=>Math.round(ms/(prefs()?.motionRate||1.5))
 const motionLabel=value=>Number(value)+'×'
+// Both projections share the saved global switch.
+const fast2D=()=>prefs()?.performanceGlobal!==false
+const fast3D=fast2D
 function syncViewEffects(){
  const p=prefs(),v=b?.view
  if(!p||!v||preparingFlight)return
- const three=!!v.three,fast=three&&p.performance3D
- const glass=!!(p.glass&&!p.contrast&&(!three||p.glass3D&&!fast))
+ const three=!!v.three,fast=fast2D(),glass=p.glass&&!p.contrast
  const d=document.documentElement.dataset
+ if(d.uiGlass!==String(glass))d.uiGlass=glass
+ if(d.performance2d!==String(!three&&fast))d.performance2d=!three&&fast
+ if(d.depthView!==String(three))d.depthView=three
  if(d.glass!==String(glass))d.glass=glass
- const tinted=glass&&p.cardGlass
+ const tinted=glass&&(three?p.glass3D:p.cardGlass)
  if(d.cardGlass!==String(tinted))d.cardGlass=tinted
- if(d.performance3d!==String(fast))d.performance3d=fast
+ if(d.performance3d!==String(three&&fast))d.performance3d=three&&fast
 }
-function spatialOptions(p,toggle){
- const note=p.performance3D?'性能模式已暂停 3D 玻璃。关闭后恢复原设置。':
-   p.contrast?'高对比度模式下暂时停用玻璃。':
-   !p.glass?'请先在“外观”中开启玻璃效果。':'沿用外观中的玻璃材质和卡片设置。'
- return `${toggle('performance3D','3D 性能模式',p.performance3D)}
-   <p class="tiny spatialHelp">减轻阴影和模糊开销，转动时简化网格和卡片侧面。停下后恢复细节。</p>
-   ${toggle('glass3D','3D 液态玻璃',p.glass3D)}
-   <p class="tiny spatialHelp">${note}</p>`
+const glassLabels={glass:'液态玻璃',cardGlass:'2D 卡片液态玻璃',glass3D:'3D 卡片液态玻璃'}
+function labSettings(p,toggle){
+ return `<section data-page="labs"><h3>实验性功能</h3>
+ ${toggle('glass',glassLabels.glass,p.glass)}
+ <p class="tiny spatialHelp">为工具栏、菜单和面板添加半透明底色与玻璃高光。开启后可能出现卡顿。</p>
+ ${glassSetting(p)}
+ ${!p.contrast&&p.glass?toggle('cardGlass',glassLabels.cardGlass,p.cardGlass)+toggle('glass3D',glassLabels.glass3D,p.glass3D)+
+ '<p class="tiny spatialHelp">卡片越多，拖动和缩放时越容易卡顿。</p>':''}</section>`
 }
 function motionControl(p){
  if(!p.motion)return ''
@@ -38,8 +42,11 @@ function motionControl(p){
 
 function applyPrefs(){
  const p=data.prefs||{}
- data.prefs={...appearance(p),theme:p.theme==='dark'?'dark':'light',glass:p.glass!==false,motion:p.motion!==false,
-   glass3D:p.glass3D!==false,performance3D:p.performance3D===true,
+ data.prefs={...appearance(p),autoFile:p.autoFile!==false,theme:p.theme==='dark'?'dark':'light',glassOptIn:true,glass:p.glassOptIn===true&&p.glass===true,motion:p.motion!==false,
+   minZoom:Math.round(val(p.minZoom,1,100,20)),autoZoomFloor:p.autoZoomFloor===true,
+   loadPhotosOnStartup:p.loadPhotosOnStartup!==false,imagePlaceholders:p.imagePlaceholders===true,capacityV2:true,cardCapacity:capValue(!p.capacityV2&&p.cardCapacity===200?150:p.cardCapacity),crowdReminderAt:Math.round(val(p.crowdReminderAt,1,10000,30)),
+   cardGlass:p.glassOptIn===true&&p.cardGlass===true,glass3D:p.glassOptIn===true&&p.glass3D===true,
+   performanceGlobal:p.performanceGlobal!==false,performance2D:p.performanceGlobal!==false,performance3D:p.performanceGlobal!==false,
    motionRate:Math.round(val(p.motionRate,.5,3,1.5)*4)/4,weight:val(p.weight,1,16,3),speed:val(p.speed,4,36,16)}
  thick=prefs().weight
  const d=document.documentElement.dataset
@@ -50,8 +57,55 @@ function applyPrefs(){
  try{localStorage.setItem('diejing.theme',d.theme)}catch{}
  applyDesign()
 }
-function setPref(k,x,live=false){
+function setPref(k,x,live=false,confirmed=false){
  const p=prefs(),v=b.view
+ if(['performance2D','performance3D'].includes(k))return
+ if(Object.prototype.hasOwnProperty.call(glassLabels,k)&&!p[k]&&!confirmed){
+   if(p.contrast){toast('请先在外观中关闭高对比度');return}
+   if(k!=='glass'&&!p.glass)return
+   showModal('开启'+glassLabels[k]+'？','<p>液态玻璃会增加图形处理负担，拖动、缩放或旋转画布时可能出现卡顿。可随时在「设置 → 实验性功能」中关闭。</p>',()=>{
+     if(!prefs()[k])setPref(k,x,false,true)
+   },'仍然开启')
+   return
+ }
+ if(k==='loadPhotosOnStartup'){
+   p.loadPhotosOnStartup=!p.loadPhotosOnStartup
+   if(panel==='preferences')renderPanel(true)
+   save();return
+ }
+ if(k==='imagePlaceholders'){
+   p.imagePlaceholders=!p.imagePlaceholders
+   resetPhotoBatch()
+   renderCards()
+   if(panel==='preferences')renderPanel(true)
+   save();return
+ }
+ if(k==='cardCapacity'){
+   const before=p.cardCapacity
+   p.cardCapacity=capValue(x===''?before:x)
+   const input=$('#cardCapacity'),stat=$('#capacityStatus')
+   if(input)input.value=p.cardCapacity
+   if(stat)stat.textContent=capLabel()
+   if(p.cardCapacity!==before)save()
+   return
+ }
+ if(k==='crowdReminderAt'){
+   p.crowdReminderAt=Math.round(val(x,1,10000,p.crowdReminderAt||30))
+   const input=$('#crowdReminderAt')
+   if(input)input.value=p.crowdReminderAt
+   save();return
+ }
+ if(k==='minZoom'||k==='autoZoomFloor'){
+   endFit();manualFitFloor=null
+   if(k==='minZoom'){
+     p.minZoom=Math.round(val(x,1,100,20))
+     const label=$('#pref-minZoom')
+     if(label)label.textContent=p.minZoom+'%'
+   }else p.autoZoomFloor=!p.autoZoomFloor
+   if(!p.autoZoomFloor&&v.s<p.minZoom/100){v.s=p.minZoom/100;requestLayout()}
+   if(!live){renderPanel(true);toolsState();save()}else deferSave()
+   return
+ }
  if(k==='motionRate'){
    p.motionRate=Math.round(val(x,.5,3,1.5)*4)/4
    document.documentElement.style.setProperty('--motion-rate',String(p.motionRate))
@@ -64,53 +118,81 @@ function setPref(k,x,live=false){
  else if(k==='backs'){v.backs=!backsOn(v);if(v.backs)v.front=false}
  else if(k==='front'){v.front=!v.front;if(v.front)v.backs=false}
  else if(k==='grid')v.grid=!v.grid
- else if(k==='performance3D'||k==='glass3D'||k==='stepResize'||k==='dockGuard'||k==='imageNames'||k==='snap'||k==='glass'||k==='cardGlass'||k==='motion'||k==='contrast'||k==='labels')p[k]=!p[k]
+ else if(k==='performanceGlobal'||k==='autoFile'||k==='glass3D'||k==='stepResize'||k==='dockGuard'||k==='imageNames'||k==='snap'||k==='glass'||k==='cardGlass'||k==='motion'||k==='contrast'||k==='labels')p[k]=!p[k]
  else if(k==='marks')b.hideMarks=!b.hideMarks
  else if(k==='gap'){v.cz=v.gap?(v.cz||0)*x/v.gap:0;v.gap=+x}
  else p[k]=+x
- applyPrefs()
- if(k==='imageNames'||k==='cardLimit'||k==='textLimit3D'&&v.three)renderCards()
- if(live)$('#pref-'+k).textContent=x+(k==='speed'?'°/s':k==='textLimit3D'?' 字':' px')
+ // View-independent controls must not invalidate every card's font,
+ // resize the dock or synchronously serialize the entire current sheet.
+ const uiOnly=['motion','labels','stepResize','snap','dockGuard','speed','weight','crowdReminderAt'].includes(k)
+ if(uiOnly){
+   if(k==='motion')document.documentElement.dataset.motion=p.motion
+   if(k==='labels'){document.documentElement.dataset.labels=p.labels;updateLayout()}
+   if(k==='weight')thick=p.weight=val(p.weight,1,16,3)
+   if(k==='speed')p.speed=val(p.speed,4,36,16)
+ }else applyPrefs()
+ if(k==='autoFile'){
+   if(prefs().autoFile)lastContent=''
+   else{cancelArchive(b.id);fileNote('')}
+ }
+ if(k==='imageNames'||k==='cardLimit')renderCards()
+ if(live)$('#pref-'+k).textContent=x+(k==='speed'?'°/s':' px')
  else{
    renderPanel(true);toolsState()
    if(panel==='preferences'&&prefs().motion){
      for(const sw of drawer.querySelectorAll('.switchRow'))if(sw.dataset.key===k)sw.classList.add('switched')
    }
  }
- layout();save()
+ if(!uiOnly&&!['autoFile','imageNames','cardLimit'].includes(k))layout()
+ if(uiOnly||live)deferSave()
+ else save()
 }
 function paintPrefs(){
  const p=prefs(),v=b.view
- const theme=(k,i,t)=>`<button class="sampleTheme ${k}" data-a="pref" data-key="theme" data-value="${k}" aria-pressed="${p.theme===k}"><span class="themeMini"><i></i><i></i></span><span class="line">${ic(i,17)}${t}${p.theme===k?ic('check',16):''}</span></button>`
+ const theme=(k,i,t)=>`<button class="sampleTheme ${k}" data-a="pref" data-key="theme" data-value="${k}" aria-pressed="${p.theme===k}"><span class="themeMini" aria-hidden="true"></span><span class="line">${ic(i,17)}${t}${p.theme===k?ic('check',16):''}</span></button>`
  const toggle=(k,t,on)=>`<button class="switchRow" role="switch" aria-checked="${on}" data-a="pref" data-key="${k}"><span>${t}</span><i></i></button>`
- const slider=(k,t,min,max,n)=>`<label class="prefSlider"><span>${t}</span><input type="range" step="${k==='textLimit3D'||k==='cardLimit'?100:1}" data-pref="${k}" aria-label="${t}" min="${min}" max="${max}" value="${n}"><small id="pref-${k}">${n}${k==='speed'?'°/s':k==='textLimit3D'?' 字':' px'}</small></label>`
+ const slider=(k,t,min,max,n)=>`<label class="prefSlider"><span>${t}</span><input type="range" step="${k==='cardLimit'?100:1}" data-pref="${k}" aria-label="${t}" min="${min}" max="${max}" value="${n}"><small id="pref-${k}">${n}${k==='speed'?'°/s':' px'}</small></label>`
  const command=(act,icon,t)=>action(act,icon,t,'settingAction')
  drawer.innerHTML=`<div id="panelHead" class="spread"><div class="line"><h2>设置</h2></div>${btn('close','close','关闭')}</div>
  ${prefTabs()}<div id="panelBody" class="settingsBody">
- <section data-page="look"><h3>外观</h3><div class="themes">${theme('light','sun','浅色模式')}${theme('dark','moon','深色模式')}</div><div class="prefRows">${toggle('contrast','高对比度',p.contrast)}${toggle('motion','过渡动画',p.motion)}${motionControl(p)}${p.contrast?'':toggle('glass','玻璃效果',p.glass)}${glassSetting(p)}${!p.contrast&&p.glass?toggle('cardGlass','玻璃效果应用到卡片',p.cardGlass):''}</div><h3>3D 视图</h3>${spatialOptions(p,toggle)}</section>
+ <section data-page="look"><h3>外观</h3><div class="themes">${theme('light','sun','浅色模式')}${theme('dark','moon','深色模式')}</div><div class="prefRows">${toggle('contrast','高对比度',p.contrast)}${toggle('motion','过渡动画',p.motion)}${motionControl(p)}</div>
+ ${toggle('performanceGlobal','全局性能模式',p.performanceGlobal)}
+ <p class="tiny spatialHelp">开启后，所有画布的 2D 和 3D 卡片使用直角并关闭阴影，旋转时简化网格和侧面。</p></section>
  ${appearancePanel(p,toggle,slider)}
- <section data-page="canvas"><h3>画布与批注</h3>${toggle('grid','显示网格',v.grid)}${toggle('snap','对齐背景网格',p.snap)}
+ <section data-page="canvas"><h3>画布容量</h3>${capacitySettings(toggle)}<h3>画布缩放</h3>
+ <label class="prefSlider"><span>最小缩放</span><input type="range" min="1" max="100" step="1" data-pref="minZoom" aria-label="最小缩放" value="${p.minZoom}"><small id="pref-minZoom">${p.minZoom}%</small></label>
+ <p class="tiny">2D 和 3D 缩放低于 5% 时只显示卡片轮廓和关系线。放大到 5% 后恢复卡片内容。</p>
+ ${toggle('autoZoomFloor','自动降低缩放下限',p.autoZoomFloor)}
+ <p class="tiny">开启后，最小缩放会随画布内容降低。已缩到下限时，拖出边界的卡片会在松手后自动纳入视图。点击右下角总览可临时突破下限，再点一次进入只读缩略图。</p>
+ <h3>画布与批注</h3>${toggle('grid','显示网格',v.grid)}${toggle('snap','对齐背景网格',p.snap)}
  ${toggle('stepResize','分档缩放',p.stepResize)}
  <label class="stepBlock" ${p.stepResize?'':'hidden'}><span>每档像素</span><span class="stepField"><input id="resizeStep" type="number" min="1" max="6000" step="1" inputmode="numeric" value="${p.resizeStep}" aria-label="每档像素"><span>px</span></span></label>
  ${slider('cardLimit','卡片单边上限',600,6000,p.cardLimit)}
  <p class="tiny">拖动右下角时按设定步长吸附，关闭后可自由调整。网格对齐只影响卡片位置。</p>${toggle('imageNames','显示图片名称',p.imageNames)}${toggle('marks','显示批注卡片',!b.hideMarks)}${slider('weight','笔触粗细',1,16,p.weight)}</section>
- <section data-page="canvas"><h3>3D 视图</h3>${slider('textLimit3D','长文本阈值',100,3000,p.textLimit3D)}
- <p class="tiny">超过阈值的文本在 3D 中折叠。选中卡片后，再点字数即可在 2D 查看全文。</p>${toggle('backs','显示卡片背面',backsOn(v))}${toggle('front','卡片始终正对视线',v.front)}<p class="tiny">${backsOn(v)?'转到背面可查看标题和进度，点击三维球的 Z 轴回到正面。':v.front?'卡片将始终朝向你。开启「显示卡片背面」后会取消正面锁定。':'环绕时保留卡片正面的可读角度。'}</p>${slider('gap','层间距',12,360,v.gap)}${slider('speed','环绕速度',4,36,p.speed)}${slider('thickness','卡片厚度',4,52,p.thickness)}
+ <section data-page="canvas"><h3>3D 视图</h3>
+ <label class="stepBlock"><span>卡顿提醒</span><span class="stepField"><input id="crowdReminderAt" type="number" min="1" max="10000" step="1" inputmode="numeric" enterkeyhint="done" value="${p.crowdReminderAt}" aria-label="3D 卡顿提醒卡片数"><span>张</span></span></label>
+ <p class="tiny">当前画布有 ${sceneCardCount} 张卡片。达到设定数量后，切换到 3D 时会提醒你可能出现卡顿。</p>
+ ${toggle('backs','显示卡片背面',backsOn(v))}${toggle('front','卡片始终正对视线',v.front)}<p class="tiny">${backsOn(v)?'转到背面可查看标题和进度，点击三维球的 Z 轴回到正面。':v.front?'卡片将始终朝向你。开启「显示卡片背面」后会取消正面锁定。':'环绕时保留卡片正面的可读角度。'}</p>${slider('gap','层间距',12,360,v.gap)}${slider('speed','环绕速度',4,36,p.speed)}${slider('thickness','卡片厚度',4,52,p.thickness)}
  <div class="settingsGrid">${command('byDepth','cube','按关联分层')}</div></section>
- <section data-page="files"><h3>文件与数据</h3><div class="settingsGrid">${command('image','image','导入图片')}${command('file','file','添加文件')}${command('import','import','导入备份')}${command('export','export','导出全部画布')}${command('storage','saved','存储状态')}${command('help','note','操作指南')}</div></section>
- </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}重置所有设置</button><span class="tiny">1.0.3</span>${action('close','check','完成','primary')}</div>`
+ <section data-page="files"><h3>当前画布</h3>
+ ${toggle('autoFile','自动保存文件',p.autoFile)}
+ <p class="tiny">编辑会自动保存。开启后，停止编辑约 2 秒会更新本画布的独立 JSON 存档。存档位于应用私有空间，卸载前请导出。</p>
+ <p class="tiny" id="fileStatus">${esc(fileStatus)}</p>
+ <div class="settingsGrid">${command('exportOne','export','导出当前画布') }${command('restoreAuto','undo','从存档恢复')}</div>
+ <h3>文件与数据</h3><div class="settingsGrid">${command('image','image','导入图片')}${command('file','file','添加文件')}${command('import','import','导入备份')}${command('export','export','导出全部画布')}${command('storage','saved','存储状态')}${command('help','note','操作指南')}</div></section>
+ ${labSettings(p,toggle)}
+ </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}重置所有设置</button><span class="tiny">1.0.4</span>${action('close','check','完成','primary')}</div>`
  for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==settingPage
 }
 const shapeBrushes=[
- ['arrow','箭头','M3 20 20 3M8 3h12v12'],
- ['line','直线','M3 21 21 3'],
- ['rect','矩形','M3 5h18v14H3Z'],
- ['ellipse','椭圆','<ellipse cx="12" cy="12" rx="10" ry="8"/>'],
- ['triangle','三角形','M12 3 22 20H2Z'],
- ['diamond','菱形','M12 2 22 12 12 22 2 12Z'],
- ['doubleArrow','双向箭头','M3 21 21 3M11 3h10v10M3 11v10h10']
+ ['arrow','箭头'],
+ ['line','直线'],
+ ['rect','矩形'],
+ ['ellipse','椭圆'],
+ ['triangle','三角形'],
+ ['diamond','菱形'],
+ ['doubleArrow','双向箭头']
 ]
-for(const [kind,,path] of shapeBrushes)icons['ink'+kind]=path
 const isShapeBrush=k=>shapeBrushes.some(([key])=>key===k)
 function showShapes(button){
  const rows=shapeBrushes.map(([k,title])=>item('drawKind','ink'+k,title,`data-kind="${k}" aria-pressed="${brush===k}"`)).join('')
@@ -146,7 +228,7 @@ function shapePoints(kind,a,b,line){
  return [...(kind==='doubleArrow'?[...head(b,a),a]:[a]),b,...head(a,b)]
 }
 // Bound strokes use the same local coordinate system as the host face.
-// Only a free annotation is a camera-facing billboard.
+// Independent strokes remain on parallel world XY sheets, even when cards face the viewer.
 const freeInk=n=>n.type==='pen'&&!n.inkOwner
 function hostPlane(host,cam=cameraNow){
  const p=positions.get(host.id)
@@ -167,7 +249,7 @@ function inkOnFace(n,host,cam){
  return {point,face}
 }
 function putOnHost(n,host){
- const layer=here(host.parent)||host
+ const layer=rootLayer(host)
  n.x=bound(n.x+host.x);n.y=bound(n.y+host.y)
  n.z=layer.z;n.shift=layer.shift||0
  if(positions.get(host.id)?.back)n.inkBack=true
@@ -188,20 +270,20 @@ function transferInk(n,host){
  const old=positions.get(n.id),layer=here(n.parent)
  if(layer){n.z=layer.z;n.shift=layer.shift||0}
  if(!b.view.three||!old||old.inkAway){
-   if(host){const z=here(host.parent)||host;n.z=z.z;n.shift=z.shift||0}
+   if(host){const z=rootLayer(host);n.z=z.z;n.shift=z.shift||0}
    delete n.inkBack
    return
  }
- const sourcePlane=planeFor(n),dest=host&&hostPlane(host)
- const center=dest?dest.local(old):{x:old.x/old.s,y:old.y/old.s}
- const scale=dest?dest.screen(center.x,center.y).s:old.s
+ const sourcePlane=planeFor(n),world=cameraNow.atDepth(old.x,old.y,old.d)
+ const dest=host?hostPlane(host):planeAt(cameraNow.inkPlane(),old,cameraNow.scale,0,0)
+ if(!dest)return
+ const center=dest.local(old),scale=dest.screen(center.x,center.y).s
  if(n.kind==='text'){
    n.x=center.x;n.y=center.y
  }else{
    const sx=sourcePlane.w/(n.pathW||n.w),sy=sourcePlane.h/(n.pathH||n.h)
    const points=n.paths.map(([x,y])=>{
      const screen=sourcePlane.screen(x*sx,y*sy)
-     if(!dest)return [screen.x/scale,screen.y/scale]
      const local=dest.local(screen)
      return [local.x,local.y]
    })
@@ -211,8 +293,7 @@ function transferInk(n,host){
  }
  if(host)putOnHost(n,host)
  else{
-   const world=cameraNow.atDepth(n.x*scale,n.y*scale,old.d)
-   n.x=bound(world.x);n.y=bound(world.y)
+   n.x=bound(world.x+n.x);n.y=bound(world.y+n.y)
    n.shift=clamp(world.z/b.view.gap-n.z,-50,50)
    delete n.inkBack
  }
@@ -227,7 +308,7 @@ function attachInk(n,host){
  n.inkOwner=host?.id||''
  if(!host){delete n.inkOffset;delete n.inkBack;return}
  delete n.lastInkOwner
- const layer=here(host.parent)||host
+ const layer=rootLayer(host)
  n.inkOffset={x:n.x-host.x,y:n.y-host.y,z:n.z+(n.shift||0)-layer.z-(layer.shift||0)}
  n.parent=null
 }
@@ -237,7 +318,7 @@ function syncInk(){
    const host=inkHost(n)
    if(!host){attachInk(n,null);continue}
    if(!n.inkOffset)attachInk(n,host)
-   const delta=n.inkOffset,layer=here(host.parent)||host
+   const delta=n.inkOffset,layer=rootLayer(host)
    n.x=bound(host.x+delta.x);n.y=bound(host.y+delta.y)
    n.z=layer.z;n.shift=layer.shift||0
  }
@@ -296,14 +377,27 @@ function migrateMarks(){
    if(!m.pts?.length)continue
    const pts=m.pts.map(([x,y])=>host&&el?[host.x-el.offsetWidth/2+x*(host.type==='image'?el.offsetWidth:1),host.y-el.offsetHeight/2+y*(host.type==='image'?el.offsetHeight:1)]:[x,y])
    const n=inkCard(m.kind,pts,m.size,m.text||'')
-   if(host){const layer=here(host.parent)||host;n.z=layer.z;n.shift=layer.shift||0}
+   if(host){const layer=rootLayer(host);n.z=layer.z;n.shift=layer.shift||0}
    else n.shift=clamp((m.pts[0][2]||0)/(b.view.gap||165),-50,50)
    if(host&&host.type!=='pen')attachInk(n,host)
    b.items.push(n);moved=true
  }
  b.marks=pending;return moved
 }
-function updateImage(){if(migrateMarks()){renderCards();save()}else layout()}
+// Decoding many images used to trigger a complete projected layout per
+// image. Batch geometry changes, and keep the hit map stable during a drag.
+let waitingPictures=false
+function updateImage(){
+ // The settling pass will measure the arriving image. An onload must
+ // never discard a pending wheel target or split a burst in two.
+ if(zoomBurst?.changed&&!b.marks?.length)return
+ if(gesture?.type==='box'&&gesture.moved){waitingPictures=true;return}
+ if(b?.marks?.length&&migrateMarks()){renderCards();save()}
+ else requestLayout()
+}
+function flushPictures(){
+ if(waitingPictures){waitingPictures=false;updateImage()}
+}
 function eraseAt(g,p){
  const rect=stage.getBoundingClientRect()
  const hit=document.elementsFromPoint(rect.left+p.x,rect.top+p.y).find(el=>el.closest('.card.pen'))
@@ -353,14 +447,27 @@ function finishStroke(g,p){
  const host=g.host&&here(g.host.id)
  let n
  if(host&&g.inkPlane)n=finishInkOnFace(g,host,text)
+ else if(g.view.three){
+   const {x,y,cz=0,gap,s}=g.view,cam=g.cam.inkPlane()
+   const plane=planeAt(cam,cam.project(x,y,cz),s,0,0)
+   const pts=[]
+   for(const sample of g.points){
+     const q=plane.local(sample),check=plane.screen(q.x,q.y)
+     if(!Number.isFinite(check.x+check.y)||check.d>=cam.focal*.9||Math.hypot(check.x-sample.x,check.y-sample.y)>1){
+       toast('当前视角接近侧面，请稍微转动画布后再批注');return
+     }
+     pts.push([q.x+x,q.y+y])
+   }
+   n=inkCard(g.brush,pts,(text?thick+15:g.size)/s)
+   n.shift=clamp(cz/gap,-50,50)
+ }
  else{
    const scale=g.view.s
    const pts=g.points.map(t=>[t.x/scale,t.y/scale])
    n=inkCard(g.brush,pts,(text?thick+15:g.size)/scale)
    const world=g.cam.atDepth(n.x*scale,n.y*scale,0)
    n.x=bound(world.x);n.y=bound(world.y)
-   if(g.view.three&&g.view.gap>0)n.shift=clamp(world.z/g.view.gap,-50,50)
-   else if(host){const layer=here(host.parent)||host;n.z=layer.z;n.shift=layer.shift||0}
+   if(host){const layer=rootLayer(host);n.z=layer.z;n.shift=layer.shift||0}
  }
  attachInk(n,host)
  remember();b.items.push(n);renderCards();save()
@@ -369,131 +476,21 @@ function finishStroke(g,p){
 
 function fitOrbit(){
  const v=b.view,cam=cameraForView()
- let lim=1
+ let lim=v.s
  const hx=Math.max(85,cam.cx-26),hy=Math.max(78,cam.cy-(innerWidth<701?135:106))
  for(const n of b.items.filter(visibleItem)){
    const el=elements.get(n.id)
    const r=Math.hypot(n.x-v.x,depth(n)-(v.cz||0))+(backsOn(v)?cardThickness(n):0),h=Math.abs(n.y-v.y)
    const y=h*Math.abs(Math.cos(v.pitch))+r*Math.abs(Math.sin(v.pitch))
    const half=el.offsetWidth/2,vert=el.offsetHeight/2+(n.type==='group'?34:0)
-   const flat=freeInk(n)||v.front,closest=Math.hypot(r,h)+(flat?0:Math.hypot(half,vert))
-   lim=Math.min(lim,1/((r+half)/hx+closest/cam.focal),1/((y+vert+(flat?0:half*(backsOn(v)?Math.abs(Math.sin(v.pitch)):.44)))/hy+closest/cam.focal))
+   const flat=!freeInk(n)&&v.front,closest=Math.hypot(r,h)+(flat?0:Math.hypot(half,vert))
+   lim=Math.min(lim,1/((r+half)/hx+closest/cam.baseFocal),1/((y+vert+(flat?0:half*(backsOn(v)?Math.abs(Math.sin(v.pitch)):.44)))/hy+closest/cam.baseFocal))
  }
  v.s=clamp(lim,VIEW_EPS,3);layout()
 }
-function grid3d(cam,width,height,ctx,step){
- const v=b.view,sp=Math.sin(v.pitch),cp=Math.cos(v.pitch)
- const light=cameraMoving()&&prefs().performance3D
- if(light)step*=2
- const weights=[(cp*Math.cos(v.yaw))**4,(cp*Math.sin(v.yaw))**4,sp**4]
- const sum=weights.reduce((a,b)=>a+b,0),r=Math.min(58,Math.ceil(.66*Math.max(width,height)/(step*v.s))+4)
- const X=Math.round(v.x/step)*step,Y=Math.round(v.y/step)*step,Z=Math.round((v.cz||0)/step)*step
- ctx.save();ctx.fillStyle=themeInk()
- weights.forEach((w,index)=>{
-   if(w/sum<.04)return
-   ctx.globalAlpha=w/sum*.14;ctx.beginPath()
-   for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
-     const x=X+(index===1?0:i*step),y=Y+(index===2?0:j*step),z=Z+(index===0?0:(index===1?i:j)*step)
-     const p=cam.project(x,y,z)
-     if(p.d>cam.focal*.72||p.x<0||p.x>width||p.y<0||p.y>height)continue
-     const size=clamp(.95*p.s/v.s,.55,1.6)
-     if(light)ctx.rect(p.x-size,p.y-size,size*2,size*2)
-     else{ctx.moveTo(p.x+size,p.y);ctx.arc(p.x,p.y,size,0,2*Math.PI)}
-   }
-   ctx.fill()
- })
- ctx.restore()
-}
-let flying=0,flight=null,preparingFlight=false
-function motionAllowed(){
- return prefs().motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!document.hidden
-}
-function endFlight(){
- const state=flight
- cancelAnimationFrame(flying);flying=0;flight=null
- stage.classList.remove('gliding')
- if(!state||state.board!==b)return
- if(state.restore){
-   renderCards()
-   if(!viewRooms(false).some(insideRoom))fit()
-   if(motionAllowed())for(const el of state.restore){
-     if(el.isConnected&&el.animate)el.animate([{opacity:.48},{opacity:1}],{duration:motionTime(155),easing:'ease-out'})
-   }
- }
- layout();save()
-}
-function glide(change,restore=null){
- const board=b,v=b.view,from=flight?.board===board?flight.pose:{...v}
- cancelAnimationFrame(flying);flying=0;flight=null
- // Measure the destination without painting it twice before the first frame.
- const animate=motionAllowed()
- preparingFlight=animate
- try{change()}finally{preparingFlight=false}
- if(!animate){
-   stage.classList.remove('gliding')
-   if(restore){renderCards();fit()}
-   return
- }
- const target={...v},a=from.three?from.yaw:0,t=from.three?from.pitch:0
- const da=wrap((target.three?target.yaw:0)-a),dt=wrap((target.three?target.pitch:0)-t)
- const prior=from.three?from.cz||0:0,next=target.three?target.cz||0:0
- const oldGap=from.three?from.gap:0,newGap=target.three?target.gap:0
- const z0=from._blend??(from.three?1:0),z1=target.three?1:0
- const state=flight={board,pose:from,restore}
- const duration=motionTime(420)
- const start=performance.now()
- stage.classList.add('gliding')
- function draw(k){
-   const mix=(x,y)=>x+(y-x)*k
-   const temp={...target,three:true,yaw:a+da*k,pitch:t+dt*k,cz:mix(prior,next),
-     x:mix(from.x,target.x),y:mix(from.y,target.y),s:Math.exp(mix(Math.log(from.s),Math.log(target.s))),
-     gap:mix(oldGap,newGap),_blend:mix(z0,z1)}
-   state.pose=temp
-   // Only the rendered camera is temporary. Autosave always sees the endpoint.
-   board.view=temp
-   try{layout()}finally{board.view=v}
- }
- function frame(now){
-   if(flight!==state)return
-   if(b!==board||gesture||!motionAllowed()){endFlight();return}
-   const f=clamp((now-start)/duration,0,1)
-   if(f>=1){endFlight();return}
-   draw(f*f*(3-2*f))
-   flying=requestAnimationFrame(frame)
- }
- // change() measures the destination synchronously. Paint the starting
- // transform before yielding, so the end frame is never flashed first.
- draw(0)
- flying=requestAnimationFrame(frame)
-}
-function stopFly(){if(flight)endFlight()}
-for(const event of ['pointerdown','wheel','keydown'])document.addEventListener(event,e=>{
- if(event==='pointerdown'&&e.target.closest?.('#flip'))return
- stopFly()
-},true)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFly()})
-function switchView(){
- endTyping();stopOrbit()
- const returning=b.view.three,folded=returning&&motionAllowed()?
-    [...elements.values()].filter(el=>el._folded||el.querySelector('.foldedMemo')):[]
- const restore=folded.length?folded:null
- glide(()=>{
-   b.view.three=!b.view.three;mode='select';source=''
-   // Defer long 2D paragraphs until after the camera is flat.
-   if(!restore)renderCards()
-   toolsState();fit()
- },restore)
-}
-
 function animateEntry(n){
  const el=elements.get(n.id)
- if(!prefs().motion||!el?.animate)return
+ if(!motionAllowed()||!el?.animate)return
  el.animate([{opacity:.15,scale:'.965'},{opacity:1,scale:'1'}],{duration:motionTime(270),easing:'cubic-bezier(.2,.82,.3,1)'})
 }
 
-document.addEventListener('pointermove',e=>{
- const el=e.target.closest('#toolbar,#selection,#flip,#orbitHud')
- if(!el||!prefs()?.glass||!prefs().motion)return
- const r=el.getBoundingClientRect()
- el.style.setProperty('--hx',(e.clientX-r.left)+'px');el.style.setProperty('--hy',(e.clientY-r.top)+'px')
-},{passive:true})

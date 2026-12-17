@@ -1,47 +1,8 @@
-const icons={
- settings:'<circle cx="12" cy="12" r="3"/><path d="m10 2-.6 2.5-2 .9L5 4.5 2.5 8 4 10v4l-1.5 2L5 19.5l2.4-.9 2 .9L10 22h4l.6-2.5 2-.9 2.4.9 2.5-3.5-1.5-2v-4l1.5-2L19 4.5l-2.4.9-2-.9L14 2Z"/>',
- insert:'M3 6Q3 3 6 3H18Q21 3 21 6V18Q21 21 18 21H6Q3 21 3 18ZM12 8v8M8 12h8',
- bars:'M3 20h18M5 16V9h3v7zm6 0V4h3v12zm6 0v-5h3v5z',
- pie:'M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z',
- table:'M3 6q0-2 2-2h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2ZM3 9h18M3 14h18M10 9v11',
- module:'M2 7V5q0-2 2-2h5l3 3h8q2 0 2 2v10q0 2-2 2H4q-2 0-2-2ZM3 10h18',
- unbox:'M3 8v11a2 2 0 0 0 2 2h11M11 3h10v10M21 3 9 15',moon:'M20.6 14.4A9 9 0 0 1 9.7 3.3 9 9 0 1 0 20.6 14.4Z',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
- dragInk:'M12 2v20m-4-16 4-4 4 4M8 18l4 4 4-4M2 12h20M6 8l-4 4 4 4M18 8l4 4-4 4',
- down:'M6 9l6 6 6-6',right:'m9 6 6 6-6 6',
- undo:'m9 5-5 5 5 5M4 10h10a6 6 0 0 1 6 6v2',redo:'m15 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2',
- search:'<circle cx="10.6" cy="10.6" r="7.1"/><path d="m16 16 5 5"/>',
- more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19.5" cy="12" r="1.65"/></g>',
- plus:'M5 12h14M12 5v14',minus:'M5 12h14',close:'m6 6 12 12M6 18 18 6',
- target:'M21.5 12A9.5 9.5 0 1 1 12 2.5M17 12a5 5 0 1 1-5-5m0 5 6-6m-1 1V4l3-3v3h3l-3 3Z',
- cube:'m12 2 9 5v10l-9 5-9-5V7l9-5Zm-9 5 9 5 9-5m-9 5v10',
- plane:'<rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/>',
- saved:'m8.5 12.5 2 2 4-4M6 18a4.6 4.6 0 0 1-.7-9.15 7 7 0 0 1 13.3-1.1A5.3 5.3 0 0 1 18 18H6Z',
- warn:'M12 8v5m0 4v.1M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z',
- fit:'M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4',
- help:'M9 9a3 3 0 1 1 4.4 2.7Q12 12.5 12 14m0 3h.01M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z',
- select:'M4.6 3.7 20 11.2q1 .55-.1 1L13 14.3l-3.1 6.4q-.5.9-1-.2L3.6 4.4q-.4-1.4 1-.7Z',
- hand:'M8 11V4.5a1.65 1.65 0 1 1 3.3 0V11m0-1.5V3.2a1.65 1.65 0 1 1 3.3 0V11m0-.5V4.9a1.65 1.65 0 1 1 3.3 0V12m0-1V8a1.6 1.6 0 1 1 3.2 0v6.5c0 4-3 7.5-7.5 7.5-3.7 0-5.6-1-7.1-3.3l-4-6.3c-1.3-2.2 1.2-3.6 2.8-2.2L8 13z',
- note:'M14 21H5q-2 0-2-2V5q0-2 2-2h14q2 0 2 2v9l-7 7Zm0 0v-5q0-2 2-2h5M7.5 8h9m-9 4h4',
- list:'M10 6h11M10 12h11m-11 6h11M2 6l1.7 1.7 3-3M2 12l1.7 1.7 3-3M2 18l1.7 1.7 3-3',
- image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.8" cy="8.8" r="1.7"/><path d="m4 19 5.5-5.5 3 3L17 12l4 4"/>',
- link:'M10 13.8a5 5 0 0 0 7 .2l3-3a5 5 0 0 0-7-7l-2 2M14 10.2A5 5 0 0 0 7 10l-3 3a5 5 0 0 0 7 7l2-2',
- pen:'M20.7 7.2 9 19l-6 2 1.7-6.2L16.5 3a2 2 0 0 1 2.8 0l1.4 1.4a2 2 0 0 1 0 2.8ZM14 5.5l4.5 4.4',
- group:'M9 4H5q-2 0-2 2v2m0 3v2m0 3v2q0 2 2 2h4m3 0h1m3 0h3q2 0 2-2v-2m0-3v-2m0-3V6q0-2-2-2h-3m-3 0h-1M8 9h8v6H8z',
- connect:'<circle cx="5" cy="18" r="2.6"/><circle cx="19" cy="6" r="2.6"/><path d="M5 15.4C5 7 19 17 19 8.6"/>',
- check:'m4 12 5 5L20 6',trash:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
- copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-1-1-1H5Q3 3 3 5v10q0 1 2 1"/>',
- export:'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
- import:'M12 15V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
- grid:'M4 4h.05M12 4h.05M20 4h.05M4 12h.05M12 12h.05M20 12h.05M4 20h.05M12 20h.05M20 20h.05',
- eye:'M2 12Q12-4 22 12 12 28 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
- reset:'M4 4v6h6M4 10a8 8 0 1 1 0 5',
- orbit:'M21 6.6C20 4.5 15 5 9.6 8S1.5 15.2 3 17.4s7 1.2 12-1.7 7.3-6.9 6-9.1ZM7 7a7 7 0 1 1-2 6m4-8.5Q11 4 12 4',
- file:'M13 2H6Q4 2 4 4v16q0 2 2 2h12q2 0 2-2V9Zm0 0v7h7M8 14h8m-8 4h6',
- boards:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z',
- palette:'M12 3C7 3 3 7 3 12s4 9 9 9c2 0 3-1 2-3s0-4 3-4q5 0 4-5c-1-4-5-6-9-6ZM7 12h.1M10 8h.1M15 8h.1',
- arr:'M3 3h7v8H3Zm11 0h7v5h-7ZM3 15h7v6H3Zm11-3h7v9h-7Z',
- fold:'M6 15l6-6 6 6'
+'use strict'
+// Placement and colour use CSS. All instances share one pre-rendered PNG.
+const glyphs=new Set(["settings","insert","bars","pie","table","module","unbox","moon","sun","dragInk","down","right","undo","redo","search","more","plus","minus","close","target","cube","plane","saved","warn","fit","help","select","hand","note","list","image","link","pen","group","connect","check","trash","copy","export","import","grid","eye","reset","orbit","file","boards","palette","arr","fold","plain","tune","marker","text","eraser","hidden","point","upArrow","inkarrow","inkline","inkrect","inkellipse","inktriangle","inkdiamond","inkdoubleArrow","sixDots","progress","panels","board","upBoard","goBoard","selectAll","memo","contextBack","play","pause","edit","conditionUp","miniature","resizeGrip","depthDrag","emblem"])
+function ic(k,s=20){
+ const key=k==='goal'?'target':glyphs.has(k)?k:'note'
+ return '<ui-icon aria-hidden="true" data-img="'+key+'" style="--glyph-size:'+s+'px"></ui-icon>'
 }
-icons.plain='M4 7V4h16v3M12 4v16M8 20h8'
-function ic(k,s=20){const p=icons[k==="goal"?"target":k]||icons.note;return '<svg aria-hidden="true" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='grid'?3:1.8)+'" stroke-linecap="round" stroke-linejoin="round">'+(p[0]==='<'?p:'<path d="'+p+'"/>')+'</svg>'}
 document.querySelectorAll('[data-i]').forEach(e=>{e.innerHTML=ic(e.dataset.i,e.dataset.i==='down'?16:20);if(e.title)e.setAttribute('aria-label',e.title)})

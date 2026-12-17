@@ -1,6 +1,6 @@
 'use strict';
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)
-const names={plain:'文本',select:'选择',hand:'抓手',note:'笔记',list:'清单',image:'图片',link:'链接',pen:'批注',group:'分组',connect:'连线',goal:'目标',file:'文件',bars:'柱状图',pie:'饼状图',table:'表格',module:'收纳模块',progress:'进度条',insert:'插入'}
+const names={board:'Board',plain:'文本',select:'选择',hand:'抓手',note:'笔记',list:'清单',image:'图片',link:'链接',pen:'批注',group:'分组',connect:'连线',goal:'目标',file:'文件',bars:'柱状图',pie:'饼状图',table:'表格',module:'收纳模块',progress:'进度条',insert:'插入'}
 const colors=['#ffffff','#ebe7ff','#ddecff','#d9f5ec','#fff2c7','#ffe3d4','#ffe1ee']
 const inks=['#38364a','#7354f6','#3083db','#12a889','#ee972e','#f06977']
 // Numerical guard for very distant boards. The actual zoom floor comes from the visible cards.
@@ -13,12 +13,25 @@ const fmt=n=>Number(n.toFixed(6)).toLocaleString('zh-CN',{maximumFractionDigits:
 const ratioStr=r=>r===1?'100%':r===0?'0%':r<.001?'<0.1%':r>.999?'>99.9%':(Math.round(r*1000)/10)+'%'
 function fresh(title='未命名画布'){return {id:uid(),title,items:[],edges:[],marks:[],view:{x:0,y:0,s:1,three:false,yaw:-.60,pitch:.42,gap:165,front:false,backs:true,grid:true}}}
 function make(type,x,y){return {...(type==='table'?{cells:[['',''],['',''],['','']]}:['bars','pie'].includes(type)?{cells:[['','']]}:{}),id:uid(),type,x,y,z:0,title:'',text:'',color:0,rows:[],url:'',w:620,h:410,parent:null}}
+// Only remove the exact legacy auto-assignment. Existing manual depths,
+ // imported custom layers, annotation offsets and group membership survive.
+function retireAutoLayers(board){
+ for(const n of board.items){
+   const slot=n.layerSlot
+   if(slot===undefined)continue
+   if(!n.manualLayer&&!n.shift&&n.type!=='pen'&&Number.isSafeInteger(slot)&&slot>=0&&
+      Math.abs(n.z-2*slot/(slot+4))<1e-9)n.z=0
+   delete n.layerSlot
+ }
+ return board
+}
 function row(kind='check',label=''){return {kind,label,done:false,now:0,total:100,weight:1,unit:'',ref:''}}
-const lookup=(b,id)=>b.items.find(n=>n.id===id)
+const lookup=(board,id)=>typeof layoutIndex!=='undefined'&&layoutIndex&&board===b?layoutIndex.get(id):board.items.find(n=>n.id===id)
 const urlOf=s=>{try{if(!s.trim())return '';let u=new URL(/^[a-z][\w+.-]*:/i.test(s.trim())?s.trim():'https://'+s.trim());return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 function titleOf(n){
+ if(n.type==='board'&&typeof boardHeader==='function')return boardHeader(n.childId)?.title||n.title||'未命名画布'
  if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||'未命名清单'
- if(n.type==='plain')return n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||'文本卡片'
+ if(n.type==='plain')return n._lazy?.head||n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||'文本卡片'
  if(n.type==='image'&&!(typeof prefs==='function'&&typeof data!=='undefined'&&prefs()?.imageNames))return '图片'
  return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.slice(0,45).split('\n',1)[0]||'文字批注':n.kind==='marker'?'荧光批注':'手绘批注'):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:'未命名'+names[n.type])}
 function depends(b,n,id,seen=new Set()){
@@ -77,19 +90,42 @@ function cloneBoard(b){
  copy.edges.forEach(e=>{e.a=ids.get(e.a);e.b=ids.get(e.b)})
  return copy
 }
+function routeToken(x){return typeof x==='string'&&/^[\w-]{1,80}$/.test(x)?x:''}
+function importedLine(e){
+ const out={line:cleanLine(e?.line)}
+ for(const key of ['pathA','pathB']){
+   const path=e?.[key]
+   if(Array.isArray(path)&&path.length&&path.length<=256&&path.every(routeToken))out[key]=path.slice()
+ }
+ return out
+}
+function importedEdge(e){
+ const out={a:e.a,b:e.b,...importedLine(e)}
+ if(Array.isArray(e.parallel))out.parallel=e.parallel.map(x=>({...importedLine(x),reverse:!!x?.reverse}))
+ return out
+}
 function imported(raw){
  if(raw.app!=='diejing'||raw.version!==1||!Array.isArray(raw.boards)||!raw.boards.length)throw Error()
- return raw.boards.map(src=>{
+ const boards=raw.boards.map(src=>{
    const b=fresh(String(src.title||'未命名画布'))
    const v=src.view||{}
    Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,VIEW_EPS,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
    const ids=new Set()
    b.items=src.items.map(t=>{
-     if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','progress'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
+     if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','progress','board'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
      ids.add(t.id)
      const n=make(t.type,bound(t.x),bound(t.y))
      if(t.size&&t.type!=='pen'&&t.type!=='group')n.size={w:val(t.size.w,130,6000,274),h:val(t.size.h,56,6000,155)}
-     n.id=t.id;n.shift=val(t.shift,-50,50);n.z=Math.round(val(t.z,-5,5));n.color=Math.round(val(t.color,0,6))
+     if(routeToken(t.routeId))n.routeId=t.routeId
+     if(t.type==='board'){
+       n.childId=String(t.childId||'')
+       if(Array.isArray(t.internalLinks))n.internalLinks=t.internalLinks.map(importedLine)
+     }
+     n.id=t.id;n.shift=val(t.shift,-50,50);n.z=val(t.z,-5,5)
+     if(Number.isSafeInteger(t.layerSlot)&&t.layerSlot>=0&&t.layerSlot<=1e8)n.layerSlot=t.layerSlot
+     if(t.manualLayer)n.manualLayer=true
+     if(Number.isSafeInteger(t.stack2D)&&t.stack2D>=0)n.stack2D=t.stack2D
+     n.color=Math.round(val(t.color,0,6))
      if(t.manualSize&&(t.type==='group'||t.type==='pen'))n.manualSize=true
      n.h=val(t.h,1,1e5,410);n.w=val(t.w,1,1e5,620)
      for(let k of ['title','text','url','filename','parent','memo'])n[k]=String(t[k]||'')
@@ -150,21 +186,43 @@ function imported(raw){
      if(!packed.has(n.id))n.conditionOf=null
      if(n.conditionOf)n.box=n.parent=null
      if(n.type==='group'||n.type==='module'||lookup(b,n.box)?.type!=='module')n.box=null
-     if(n.box||n.type==='group'||lookup(b,n.parent)?.type!=='group')n.parent=null
+     if(n.box||lookup(b,n.parent)?.type!=='group')n.parent=null
+     // Nested frames survive export and import. Ignore malformed cycles.
+     if(n.parent&&n.type==='group'){
+       const seen=new Set([n.id])
+       let id=n.parent
+       while(id){
+         if(seen.has(id)){n.parent=null;break}
+         seen.add(id);id=lookup(b,id)?.parent
+       }
+     }
      for(const r of n.rows)if(r.kind==='ref'){
        const dest=lookup(b,r.ref)
        if(!dest){r.ref='';continue}
        if(!['goal','list'].includes(dest.type)||depends(b,dest,n.id))throw Error()
      }
    }
-   b.edges=src.edges.filter(e=>ids.has(e.a)&&ids.has(e.b)&&e.a!==e.b).map(e=>({a:e.a,b:e.b,line:cleanLine(e.line)}))
+   b.edges=src.edges.filter(e=>ids.has(e.a)&&ids.has(e.b)&&e.a!==e.b).map(importedEdge)
    b.marks=(Array.isArray(src.marks)?src.marks:[]).filter(m=>Array.isArray(m?.pts)&&m.pts.length&&(!m.owner||ids.has(m.owner))).map(m=>({
      owner:m.owner||'',kind:['text','marker'].includes(m.kind)?m.kind:'pen',text:String(m.text||''),
      color:/^#[0-9a-f]{6}$/i.test(m.color)?String(m.color):inks[0],size:val(m.size,.02,1500,3),
      pts:m.pts.map(p=>[bound(p[0]),bound(p[1]),bound(p[2])])
    }))
-   return cloneBoard(b)
+   return cloneBoard(retireAutoLayers(b))
  })
+ // Replace all portal links with new IDs within the imported set only.
+ const source=new Map(),dest=new Map(boards.map(t=>[t.id,t]))
+ raw.boards.forEach((t,i)=>{if(t.id)source.set(t.id,boards[i])})
+ for(const owner of boards)for(const n of owner.items)if(n.type==='board'){
+   const child=source.get(n.childId)
+   n.childId=''
+   if(!child||child.parentId)continue
+   let parent=owner
+   while(parent&&parent!==child)parent=dest.get(parent.parentId)
+   if(parent)continue
+   child.parentId=owner.id;n.childId=child.id;n.title=child.title
+ }
+ return boards
 }
 
 function cleanLine(raw){
@@ -178,15 +236,20 @@ function cleanLine(raw){
  return out
 }
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-function camera(v,width,height,reverse=false,minFocal=0){
+function camera(v,width,height,reverse=false,minFocal=0,ink=false){
  const a=v.three?v.yaw:0,b=v.three?v.pitch:0,A=Math.cos(a),B=Math.sin(a),C=Math.cos(b),D=Math.sin(b)
- const scale=v.s,focal=Math.max(minFocal,1450,1.65*Math.max(width,height))
+ // Perspective stays finite on axis. The flat endpoint is obtained by
+ // interpolating depth and thickness to zero, not by changing lenses.
+ const scale=v.s,baseFocal=Math.max(minFocal,1450,1.65*Math.max(width,height))
+ const focal=baseFocal,frontPlane=false
+ const factorAt=d=>focal/Math.max(1,focal-d)
  const cx=width/2,cy=height/2,cz=v.three?v.cz||0:0,ox=v.x,oy=v.y
  // Rotate rigidly with the board. The far face has the opposite normal.
  const doubleSided=!!(v.three&&!v.front&&v.backs!==false)
  const eyeZ=cz+focal*A*C/scale
  let tiltX=v.front?0:Math.asin(.82*D),tiltY=v.front?0:Math.asin(.86*B)
- if(doubleSided){
+ if(ink){tiltX=b;tiltY=a}
+ else if(doubleSided){
    tiltX=b;tiltY=a+(reverse?Math.PI:0)
    // Rolling both local axes preserves the surface when crossing the poles.
    if(C<0){tiltX-=Math.PI;tiltY=Math.PI-tiltY}
@@ -195,13 +258,13 @@ function camera(v,width,height,reverse=false,minFocal=0){
  function project(x,y,z=0){
    x-=ox;y-=oy;z-=cz
    const rz=-B*x+A*z,dx=(A*x+B*z)*scale,dy=(C*y-D*rz)*scale,d=(D*y+C*rz)*scale
-   const factor=focal/Math.max(1,focal-d)
+   const factor=factorAt(d)
    return {x:cx+dx*factor,y:cy+dy*factor,dx,dy,d,s:scale*factor}
  }
  function corners(p,w,h){
    return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
      const x=i*w*scale/2,y=j*h*scale/2,rz=-bx*x,d=p.d+by*y+ay*rz
-     const k=focal/Math.max(1,focal-d)
+     const k=factorAt(d)
      return {x:cx+(p.dx+ax*x)*k,y:cy+(p.dy+ay*y-by*rz)*k,s:scale*k}
    })
  }
@@ -216,6 +279,7 @@ function camera(v,width,height,reverse=false,minFocal=0){
    const d=scale*(z-cz-p)/k
    return atDepth(x,y,d<focal*.86&&d>-focal*3?d:0)
  }
- return {project,unproject,atDepth,corners,scale,focal,cx,cy,cz,tiltX,tiltY,doubleSided,eyeZ,
+ let sheet
+ return {inkPlane:()=>sheet??=camera(v,width,height,false,minFocal,true),project,unproject,atDepth,corners,scale,focal,baseFocal,frontPlane,factorAt,cx,cy,cz,tiltX,tiltY,doubleSided,eyeZ,
    opposite:()=>camera(v,width,height,!reverse,minFocal)}
 }

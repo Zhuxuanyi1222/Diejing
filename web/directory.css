@@ -1,0 +1,53 @@
+/* Only the list scrolls. On short screens the entire sheet scrolls. */
+body #menu.directory{
+ --gutter:30px;--entry:36px;position:fixed;display:flex;flex-direction:column;
+ width:min(346px,calc(100vw - 20px));max-height:min(576px,var(--menuRoom));
+ padding:8px;gap:5px;overflow:hidden;border-radius:21px;overscroll-behavior:contain
+}
+#menu.directory :is(.dirHead,.dirCreate,.dirActions){display:flex;align-items:center;flex:none;gap:4px}
+#menu.directory .dirHead{padding:6px 9px 7px;justify-content:space-between;flex-wrap:wrap}
+#menu.directory .dirHead strong{font-size:15px;font-weight:640}
+#menu.directory .dirHead span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#menu.directory .dirList{
+ min-height:0;margin:0;padding:0 2px 0 0;list-style:none;overflow:auto;
+ scrollbar-width:thin;scrollbar-color:var(--edge) transparent;overscroll-behavior:contain
+}
+#menu.directory .dirList li{
+ display:flex;align-items:center;min-width:0;position:relative;
+ padding-inline-start:min(calc(var(--depth)*18px),34%);border-radius:12px
+}
+#menu.directory .dirList li:not([data-depth="0"])::before{
+ content:"";position:absolute;left:min(calc(var(--depth)*18px - 4px),calc(34% - 4px));
+ height:100%;border-left:1px solid var(--line);pointer-events:none
+}
+#menu.directory button{min-width:0;border-radius:11px;gap:8px;padding:5px 8px;font-size:14px;min-height:var(--entry)}
+#menu.directory button ui-icon{flex:none}
+#menu.directory button:focus-visible{outline-offset:-2px}
+#menu.directory .dirList :is(.dirFold,.dirSpace){
+ width:var(--gutter);flex:none;padding:0;justify-content:center;color:var(--muted)
+}
+#menu.directory .dirFold[aria-expanded=true] ui-icon{transform:rotate(90deg)}
+#menu.directory [data-a=switchBoard]{flex:1;text-align:left}
+#menu.directory [data-a=switchBoard] .ellipsis{flex:1}
+#menu.directory [data-a=switchBoard] ui-icon:first-child{color:var(--tone)}
+#menu.directory .dirList small{flex:none;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+#menu.directory .dirList button.active{background:var(--blueTint);color:var(--accent);font-weight:600}
+#menu.directory .dirList .active :is(ui-icon:first-child,small){color:inherit}
+#menu.directory .dirCreate{border-top:1px solid var(--line);padding-top:7px}
+#menu.directory :is(.dirCreate,.dirActions) button{flex:1;justify-content:center;line-height:1.25;white-space:normal}
+#menu.directory .dirCreate button{background:var(--soft);font-size:13px}
+#menu.directory .dirCreate button:hover{background:var(--blueTint);color:var(--accent)}
+#menu.directory .dirActions button{flex-direction:column;gap:5px;font-size:12px;padding:6px 2px}
+#menu.directory .dirActions button:not(.danger){color:var(--tone)}
+@media(pointer:coarse),(max-width:650px){
+ body #menu.directory{--entry:42px;--gutter:36px}
+ #menu.directory .dirList button{font-size:15px}
+}
+@media(max-height:345px),(max-width:280px){
+ body #menu.directory{display:block;overflow:auto;--entry:34px;--gutter:30px}
+ #menu.directory .dirList{overflow:visible;padding-bottom:6px}
+}
+@media(max-width:280px){
+ #menu.directory :is(.dirCreate,.dirActions){display:grid;grid-template-columns:minmax(0,1fr)}
+ #menu.directory .dirActions button{flex-direction:row}
+}

@@ -3,13 +3,40 @@
 // A saved note has a quiet one-line preview. No controls on cards with no note.
 function memoBadge(n){
  if(!n.memo?.trim())return ''
- if(longTextCount(n.memo))return `<button class="memoBadge foldedMemo" data-a="memo" data-id="${esc(n.id)}" aria-label="查看长备注" title="查看备注">${ic('memo',16)}</button>`
  const line=n.memo.trim().replace(/\s+/g,' ').slice(0,170)
  return `<button class="memoBadge" data-a="memo" data-id="${esc(n.id)}" aria-label="查看备注，${esc(line)}" title="${esc(n.memo.slice(0,512))}">${ic('memo',16)}<span class="ellipsis">${esc(line)}</span></button>`
 }
+// Both menus use the same control, so a whole slider drag is one undo step.
+function layerControl(n){
+ const layer=rootLayer(inkHost(n)||n)
+ const z=Number((layer.z+(layer.shift||0)).toFixed(2)),limit=Math.max(5,Math.ceil(Math.abs(z)))
+ const title=layer.type==='group'?'分组层级':layer!==n?'所属卡片层级':'3D 层级'
+ return `<div class="styleDepth"><label for="layerSlide">${title}</label><input type="range" id="layerSlide" min="-${limit}" max="${limit}" step="0.1" value="${z}"><output for="layerSlide">${z}</output></div>`
+}
+function wireLayerControl(n){
+ const input=menu.querySelector('#layerSlide')
+ if(!input)return
+ const layer=rootLayer(inkHost(n)||n)
+ const update=e=>{
+   e.stopPropagation()
+   if(here(layer.id)!==layer)return
+   const z=clamp(Math.round(input.valueAsNumber*10)/10,-55,55)
+   if(!input._modified&&layer.z+(layer.shift||0)===z)return
+   if(!input._modified){remember();input._modified=true}
+   layer.z=clamp(z,-5,5);layer.manualLayer=true;layer.shift=z-layer.z
+   input.nextElementSibling.textContent=z
+   if(e.type==='change'){
+     input._modified=false
+     if(b.view.three)separateCards([layer])
+     layout();save()
+   }else{requestLayout();deferSave()}
+ }
+ input.addEventListener('input',update)
+ input.addEventListener('change',update)
+}
 function openStyleMenu(n){
  if(!n)return
- const t=n.type,group=here(n.parent),layer=group||n
+ const t=n.type,group=here(n.parent)
  const attrs=`data-id="${esc(n.id)}"`
  const text=t!=='image'||prefs().imageNames
  const title=text&&!['pen','plain'].includes(t)
@@ -19,8 +46,7 @@ function openStyleMenu(n){
    const value=safeColor(n[key])||safeColor(prefs()[key])||themeInk()
    return `<label class="pigment"><span>${label}</span><input type="color" value="${value}" data-pigment="${key}" aria-label="${label}"></label>`
  }
- const z=layer.z
- const layerBar=`<div class="styleDepth"><label for="layerSlide">${group?'分组层级':'3D 层级'}</label><input type="range" id="layerSlide" min="-5" max="5" step="1" value="${z}"><output for="layerSlide">${z}</output></div>`
+ const layerBar=layerControl(n)
  menu.hidden=false;menuCard=n.id;clickedMenu='';menu.className='float context styleMenu'
  menu.innerHTML=`<div class="menuTitle"><span>样式与层级</span>${btn('dismiss','close','关闭菜单')}</div>`+
    `<div class="styleForm">${layerBar}${font?typeSelect(n,true):''}`+
@@ -28,6 +54,7 @@ function openStyleMenu(n){
    `</div>`+ (text?item('clearStyle','reset','跟随全局样式',attrs):'')+
    (n.size?item('autoSize','fit','恢复自适应尺寸',attrs):'')+
    (group?item('freeGroup','unbox','移出分组',attrs):'')
+ wireLayerControl(n)
  const form=menu.querySelector('.styleForm')
  form.addEventListener('click',e=>e.stopPropagation())
  const apply=e=>{
@@ -35,12 +62,9 @@ function openStyleMenu(n){
    if(here(n.id)!==n)return
    const input=e.target,d=input.dataset
    const tone=d.pigment
-   if(input.id!=='layerSlide'&&!tone&&!d.typeface)return
+   if(!tone&&!d.typeface)return
    if(!input._modified){remember();input._modified=true}
-   if(input.id==='layerSlide'){
-     layer.shift=0;layer.z=clamp(Math.round(+input.value),-5,5)
-     form.querySelector('output').textContent=layer.z
-   }else if(tone)n[tone]=safeColor(input.value)
+   if(tone)n[tone]=safeColor(input.value)
    else n.face=input.value
    if(e.type==='change')input._modified=false
    styleCard(n,elements.get(n.id));layout();save()
@@ -50,8 +74,23 @@ function openStyleMenu(n){
  const rect=elements.get(n.id).getBoundingClientRect()
  positionMenu(rect.left+20,rect.top+20)
 }
+function confirmReset(title,body,go,all=false){
+ const extra=all?'<label class="resetAck"><input type="checkbox" required>我确认要重置所有设置</label>':''
+ showModal(title,'<p>'+body+'</p>'+extra,()=>{
+   if(all&&!modal.querySelector('.resetAck input')?.checked)return false
+   go()
+ },all?'重置所有设置':'确认重置',true)
+ if(all){
+   const ack=modal.querySelector('.resetAck input'),submit=modal.querySelector('[type=submit]')
+   submit.disabled=true
+   ack.onchange=()=>{submit.disabled=!ack.checked}
+ }
+ modal.querySelector('.actions [data-a=cancel]').focus()
+}
 function resetPreferences(){
+ endFit();manualFitFloor=null
  stopOrbit();stopFly();endTyping()
+ resetPhotoBatch()
  data.prefs={}
  for(const board of data.boards){
    const view=board.view
@@ -65,19 +104,25 @@ function resetPreferences(){
  toast('所有设置已重置，画布内容已保留')
 }
 function appearanceAction(act,d){
+ if(handleProtection(act,d))return true
  if(act==='resetAll'){
-   confirmAction('重置所有设置？','将恢复外观、字体、任务栏、操作偏好和所有画布的显示设置。保留卡片、备注、关系线、自定义卡片样式和导入的字体。',resetPreferences,'重置')
+   confirmReset('重置所有设置？','将恢复外观、字体、任务栏、操作偏好和所有画布的显示设置。保留卡片、备注、关系线、自定义卡片样式和导入的字体。',resetPreferences,true)
    return true
  }
  if(act==='finishText'){finishInline();return true}
  if(!['autoSize','freeGroup','clearStyle'].includes(act))return false
  const n=here(d.id)
  if(!n)return true
- remember()
- if(act==='autoSize')delete n.size
- else if(act==='freeGroup')n.parent=null
- else{delete n.face;delete n.titleColor;delete n.textColor}
- renderCards();save()
+ const apply=()=>{
+   if(here(n.id)!==n)return
+   remember()
+   if(act==='autoSize')delete n.size
+   else if(act==='freeGroup')n.parent=null
+   else{delete n.face;delete n.titleColor;delete n.textColor}
+   renderCards();save()
+ }
+ if(act==='clearStyle')confirmReset('恢复全局样式？','将清除这张卡片自定义的字体和文字颜色。',apply)
+ else apply()
  return true
 }
 function focusResult(id){
@@ -148,7 +193,7 @@ function panelBounds(){
    width:drawer.offsetWidth,height:drawer.offsetHeight,left:drawer.offsetLeft,top:drawer.offsetTop}
 }
 function panelMotionEnabled(){
- return prefs()?.motion&&typeof drawer.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ return motionAllowed()&&typeof drawer.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 function stopPanelMotion(){
  if(panelMotion){
@@ -206,4 +251,24 @@ function hidePanelWindow(){
    {opacity:0,transform:corner?'translate(6px,-10px) scale(.94)':'translateY(9px) scale(.96)'}
  ],{duration:motionTime(165),easing:'cubic-bezier(.37,0,.75,.37)',fill:'forwards'})
  panelMotion.onfinish=finish
+}
+
+// One-way camera readout. Don't recreate a button or walk the dock in a
+// wheel/animation loop. A control interaction takes priority over cold reads.
+let zoomText=null,uiPriorityUntil=0
+function publishZoom(scale){
+ if(fitted&&!sameFit())endFit()
+ if(!zoomText?.isConnected)zoomText=$('#percent').firstChild
+ const text=scale<.01?'<1%':scale<CARD_CONTENT_ZOOM&&Math.round(scale*100)===5?'<5%':Math.round(scale*100)+'%'
+ if(zoomText&&zoomText.nodeValue!==text)zoomText.nodeValue=text
+}
+function interfaceInput(e){
+ return e.target?.closest?.('header,#uiPlane,#drawer,#menu,#modal,#layoutInfo,#finishText,.memoStrip')
+}
+function prioritizeControls(e){
+ if(interfaceInput(e))uiPriorityUntil=performance.now()+96
+}
+for(const type of ['pointerdown','keydown','wheel','input'])document.addEventListener(type,prioritizeControls,{capture:true,passive:true})
+function controlsBusy(){
+ return performance.now()<uiPriorityUntil||navigator.scheduling?.isInputPending?.()
 }

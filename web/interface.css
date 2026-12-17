@@ -16,7 +16,7 @@ body .secondary{background:var(--soft);color:var(--ink);border:0;box-shadow:none
 body .danger{color:var(--danger)}
 body :is(.textbtn,.quick){color:var(--accent)}
 body .iconbtn{border-radius:50%}
-html[data-glass=false] :is(.float,#toolbar,#selection,#modebar,#menu,#drawer,#modal,.documentPill,.end){backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel)}
+html[data-ui-glass=false] :is(.float,#toolbar,#selection,#modebar,#menu,#drawer,#modal,.documentPill,.end){backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel)}
 html[data-motion=false] *,html[data-motion=false] *::before,html[data-motion=false] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){html[data-motion=true] *{animation-duration:0s!important;transition-duration:0s!important}}
 /* Two independent groups keep the canvas title and actions reachable. */
@@ -33,18 +33,17 @@ header .brand+.split{height:19px;margin:0 5px 0 11px}
 header .doc{font-size:15px;font-weight:550;border-radius:22px;gap:6px}
 header #saved:not(.bad){color:var(--muted)}
 header #saved{flex:none;border-radius:50%;margin:0}
-header #saved svg{width:17px}
+header #saved ui-icon{width:17px}
 body header .end :is(.overview,.iconbtn){background:transparent;color:var(--ink);box-shadow:none;gap:7px;width:41px;height:41px;border-radius:24px;padding:0;min-height:0;flex:none}
 body header .end .overview{width:auto;padding:0 11px}
 body header .end :is(.overview,.iconbtn)[aria-pressed=true]{background:var(--blueTint);color:var(--accent)}
 @media(hover:hover){body header .end button:is(.overview,.iconbtn):hover{background:var(--hover)}}
-html[data-glass=true] :is(header .documentPill,header .end,#area #viewtools>.float,#area #flip,#area #modebar,#area #orbitHud){
- background:linear-gradient(148deg,var(--glint) -30%,transparent 45%,var(--shade) 143%),var(--glaze);
+html[data-ui-glass=true] :is(header .documentPill,header .end,#area #viewtools>.float,#area #flip,#area #modebar,#area #orbitHud){
+ background:var(--uiHighlight) center / 100% 100% no-repeat,var(--glaze);
  backdrop-filter:blur(22px) saturate(165%);-webkit-backdrop-filter:blur(22px) saturate(165%);border-color:var(--glint);box-shadow:var(--lift)
 }
-html[data-glass=true][data-material=clear]:not([data-contrast=true]) :is(header .documentPill,header .end,#area #viewtools>.float,#area #flip,#area #modebar,#area #orbitHud){
+html[data-ui-glass=true][data-material=clear]:not([data-contrast=true]) :is(header .documentPill,header .end,#area #viewtools>.float,#area #flip,#area #modebar,#area #orbitHud){
  background-color:color-mix(in srgb,var(--panel) 33%,transparent);
- background-image:linear-gradient(143deg,var(--glint) -20%,transparent 46%,var(--shade) 130%),radial-gradient(150px 60px at var(--hx,12%) var(--hy,0%),var(--glint),transparent);
  backdrop-filter:blur(4px) saturate(164%);-webkit-backdrop-filter:blur(4px) saturate(164%);
  box-shadow:0 0 0 1px var(--shade),inset 1px 1px 2px var(--glint),inset -1px -1px 2px var(--shade),0 6px 26px var(--shade)
 }
@@ -64,7 +63,7 @@ html[data-contrast=true] header :is(.documentPill,.end){background:var(--panel);
  flex:0 0 var(--cornerButton);width:var(--cornerButton);height:var(--cornerButton);min-width:var(--cornerButton);min-height:var(--cornerButton);
  border-radius:50%;padding:0;margin:0;gap:0;color:var(--ink)
 }
-#area :is(#history,#zoomtools) button svg{width:18px;height:18px;flex:0 0 18px;stroke-width:1.8}
+#area :is(#history,#zoomtools) button ui-icon{width:18px;height:18px;flex:0 0 18px;stroke-width:1.8}
 #area #zoomtools #percent{height:var(--cornerButton);padding:0}
 @media(max-width:1099px){
  #area{--cornerInset:14px;--cornerBottom:calc(var(--bottom) + 76px)}
@@ -85,11 +84,11 @@ html[data-contrast=true] header :is(.documentPill,.end){background:var(--panel);
 #area :is(#toolbar,#selection,#history) button.dockArmed:not(:disabled):not(.danger){background:var(--blueTint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #area #stage{background-color:var(--surface)}
 #area:not(.spatial) #stage{background:var(--surface)}
-#area #grid{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 83%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 83%,transparent)}
+#area #dots{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #area #welcome{width:min(610px,100%);top:45%;padding:16px 10px}
-#area #welcome:before{inset:-70px -20px;background:radial-gradient(ellipse,var(--surface) 4%,var(--surface) 23%,transparent 71%)}
+#area #welcome:before{inset:-70px -20px;}
 #area #welcome .art{width:clamp(162px,26vh,230px);margin:0 auto 14px}
-#area #welcome .art img{width:100%;display:block;filter:grayscale(1)}
+#area #welcome .art img{width:100%;display:block;filter:none}
 #area #welcome h1{font-size:clamp(25px,2.3vw,32px);font-weight:650;line-height:1.35;letter-spacing:.008em;color:var(--ink)}
 #area #welcome p{font-size:15px;color:var(--muted);line-height:1.6;margin:10px auto 25px}
 #area #welcome .actions{gap:12px;justify-content:center}
@@ -139,7 +138,7 @@ html[data-contrast=true] #area #welcome .actions button{border-color:var(--ink)}
 @media(min-width:701px) and (max-width:1099px) and (max-height:480px){
  #area #viewtools:not(.relocated),#area.spatial #viewtools:not(.relocated){right:78px}
  #area #flip:not(.relocated){right:14px;top:auto;bottom:var(--cornerBottom);height:var(--cornerHeight);margin:0}
- #area #flip svg{display:none}
+ #area #flip ui-icon{display:none}
 }
 
 /* Cards and focused writing */
@@ -149,7 +148,7 @@ html[data-contrast=true] #area #welcome .actions button{border-color:var(--ink)}
 #stage .card .ctitle{font-weight:600}
 #stage .card.chosen{outline-offset:2px}
 #stage .card .ctitle>.dragTag{color:var(--muted);opacity:.65}
-#stage .card .ctitle>svg{color:var(--accent)}
+#stage .card .ctitle>ui-icon{color:var(--accent)}
 #stage .card .box{border-radius:50%;border-color:var(--border)}
 #stage .card .box.checked{background:var(--action);color:var(--actionText);border-color:var(--action)}
 #stage .card .bar i,#drawer .bar i{background-color:var(--accent)}
@@ -179,7 +178,11 @@ body #menu.context.styleMenu{width:min(276px,calc(100vw - 18px));padding:6px 8px
 .styleForm .styleDepth,.styleForm .typeSelect,.styleForm .cardPigments{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;font-size:14px}
 #menu .styleForm :is(input,select){min-width:0;width:62%;padding-block:4px;max-height:34px;font-size:14px}
 #menu .styleForm input[type=range]{flex:1;width:auto}
-.styleForm .styleDepth output{font-size:14px;min-width:23px;text-align:center;font-weight:550;font-variant-numeric:tabular-nums}
+#menu .styleForm .styleDepth input[type=range]{touch-action:none;min-width:0;cursor:ew-resize}
+#menu .styleForm .styleDepth label{white-space:nowrap}
+#menu .quickLayer{border-bottom:1px solid var(--line);padding:0 5px 3px;margin-bottom:3px}
+#menu .quickLayer .styleDepth{gap:5px;font-size:13px}
+.styleForm .styleDepth output{font-size:14px;min-width:31px;text-align:center;font-weight:550;font-variant-numeric:tabular-nums}
 .styleForm .pigment{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
 #menu .styleForm .pigment input{width:31px;height:31px;border:1px solid var(--line);border-radius:50%;cursor:pointer;padding:3px}
 .styleForm input::-webkit-color-swatch-wrapper{padding:0}
@@ -191,22 +194,31 @@ html body.panel #drawer,html body.panel #drawer:has(.settingsBody),html #modal,h
 html body.panel #drawer{height:auto;min-height:0;max-height:min(650px,calc(100% - var(--header) - 28px));width:min(430px,calc(100vw - 22px))}
 html body.panel #drawer:has(.settingsBody){height:min(629px,calc(100% - var(--header) - 24px));width:min(408px,calc(100% - 20px))}
 html body.panel #drawer:has(.prefTabs [data-page=look][aria-pressed=true]){height:auto}
-html body.panel #drawer:has(.prefTabs [data-page=files][aria-pressed=true]){height:auto}
+html body.panel #drawer:has(.prefTabs :is([data-page=files],[data-page=labs])[aria-pressed=true]){height:auto}
 html body.lineSheet #drawer{width:min(530px,calc(100vw - 20px))}
 html body.detailSheet #drawer{height:auto;width:min(420px,calc(100vw - 18px));max-height:min(520px,calc(100% - var(--header) - 22px))}
 html body #drawer #panelHead{padding:12px 16px 7px 19px;min-height:52px;border-bottom:0}
 #drawer #panelHead h2{font-size:18px;font-weight:640}
 #drawer #panelHead:before{top:6px;width:35px;height:4px;background:var(--border);opacity:.7}
 #drawer #panelHead .iconbtn,#modal form>.spread .iconbtn{width:30px;height:30px;background:var(--soft);border-radius:50%;color:var(--muted)}
-#drawer #panelHead .iconbtn svg,#modal form>.spread .iconbtn svg{width:16px;height:16px;stroke-width:2.1}
+#drawer #panelHead .iconbtn ui-icon,#modal form>.spread .iconbtn ui-icon{width:16px;height:16px;stroke-width:2.1}
 #drawer #panelBody{padding:12px 16px 17px;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;overflow:auto}
 #drawer #panelFoot{padding:9px 14px 11px;gap:10px}
 #drawer #panelFoot .tiny{margin-left:auto;color:var(--muted);font-size:12px;letter-spacing:.03em}
 #drawer #panelFoot .resetPrefs{color:var(--danger);padding-inline:4px;font-size:14px;height:36px;gap:5px}
 #drawer #panelFoot .primary{min-width:78px;min-height:36px;margin:0}
-#drawer #panelFoot .primary svg{display:none}
+#drawer #panelFoot .primary ui-icon{display:none}
 #drawer .prefTabs,#drawer .segments,#drawer .tabs{padding:3px;gap:2px;border-radius:18px;background:var(--soft)}
-#drawer .prefTabs{margin:4px 15px 1px}
+#drawer .prefTabs{margin:4px 12px 1px}
+#drawer .prefTabs button{padding-inline:0}
+#drawer .prefTabs [data-page=labs]{flex:1.95}
+@media(max-width:360px){
+ #drawer .prefTabs{margin-inline:6px}
+ #drawer .prefTabs button[data-page]{font-size:13px}
+}
+#modal .resetAck{display:flex;align-items:center;gap:10px;min-height:44px;margin-block:10px 14px;color:var(--ink);font-size:15px;cursor:pointer}
+#modal .resetAck input{appearance:auto;flex:none;inline-size:18px;block-size:18px;margin:0;accent-color:var(--danger)}
+#modal button[type=submit]:disabled{opacity:.45;cursor:default}
 #drawer :is(.prefTabs,.segments,.tabs) button{font-size:14px;min-height:32px;font-weight:500;color:var(--body);border-radius:16px}
 #drawer :is(.prefTabs,.segments,.tabs) :is(button[aria-pressed=true],button.active){background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #1423381b,0 0 0 .5px #1720380a;font-weight:600}
 #drawer .settingsBody h3{font-size:14px;font-weight:550;margin:14px 3px 8px;color:var(--muted)}
@@ -216,11 +228,7 @@ html body #drawer #panelHead{padding:12px 16px 7px 19px;min-height:52px;border-b
 #drawer .sampleTheme{padding:6px;border-radius:16px;gap:5px}
 #drawer .sampleTheme[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
 #drawer .sampleTheme[aria-pressed=true]>.line{color:var(--accent)}
-#drawer .themeMini{border-radius:10px;height:60px;background:linear-gradient(155deg,#f9f9f9,#e7e7e7)}
-#drawer .themeMini:before{width:44%;left:6%;top:6px;height:7px;border:0;box-shadow:0 1px 3px #00295c19;border-radius:5px}
-#drawer .themeMini i{top:19px;height:24px;left:23%;border:0}
-#drawer .themeMini i+i{top:27px;left:50%;height:20px}
-#drawer .themeMini:after{position:absolute;content:"";height:5px;bottom:4px;background:#888d993d;border-radius:4px;width:29%;left:35%}
+#drawer .themeMini{border-radius:10px;height:60px;}
 #drawer .settingsBody .switchRow,#drawer .settingsBody .prefSlider{display:flex;font-size:15px;min-height:46px;padding:0 3px;gap:10px;border-bottom:1px solid var(--line)}
 #drawer .settingsBody .switchRow:last-child{border-bottom:0}
 #drawer .settingsBody .switchRow i{height:24px;width:42px;flex:none;background:var(--switchOff);border-radius:9px}
@@ -239,7 +247,7 @@ html[data-contrast=true] #drawer .switchRow[aria-checked=true] i:before{backgrou
 #drawer .glassChoices{margin:10px 0 2px}
 #drawer .settingsGrid{gap:8px;margin:10px 0}
 #drawer :is(.settingAction,.zoneToggle){background:var(--soft);border-radius:14px;text-align:left;border:1px solid transparent;gap:7px;min-height:42px;color:var(--ink);font-size:14px}
-#drawer :is(.settingAction,.zoneToggle) svg{color:var(--accent)}
+#drawer :is(.settingAction,.zoneToggle) ui-icon{color:var(--accent)}
 #drawer .zoneToggle[aria-checked=false]{border:1px dashed var(--border);background:transparent;color:var(--muted)}
 #drawer .tiny{font-size:13px;line-height:1.55;color:var(--muted)}
 #drawer section[data-page=layout] p{margin-block:7px 10px}
@@ -250,7 +258,7 @@ html[data-contrast=true] #drawer .switchRow[aria-checked=true] i:before{backgrou
 #drawer .toolOrder li button[aria-checked=true]{background:transparent}
 #drawer .entry{border:1px solid var(--line);border-radius:16px;background:var(--panel)}
 #drawer #results .entry{padding:10px 12px;border-radius:12px}
-#drawer #results .entry>svg{color:var(--accent)}
+#drawer #results .entry>ui-icon{color:var(--accent)}
 #drawer #query{font-size:16px;border-radius:16px;margin-bottom:6px;background-color:var(--soft)}
 #drawer .panelEmpty{padding:32px 0;color:var(--muted)}
 html body.detailSheet #drawer #panelBody{padding:0 13px 12px}
@@ -309,8 +317,8 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #area #orbitPod #sphere{position:static;flex:none;pointer-events:auto}
 #area #orbitPod #orbitHud{position:static;transform:none;inset:auto;display:grid;place-items:center;padding:0;width:46px;height:46px;max-width:none;border-radius:50%;pointer-events:auto;animation:none}
 #area #orbitPod #orbitHud button{width:100%;height:100%;min-height:0;color:var(--ink);display:grid;place-items:center;border-radius:50%;padding:0;touch-action:manipulation}
-#area #orbitPod #orbitHud button:not(.active) svg{fill:currentColor;margin-left:2px}
-#area #orbitPod #orbitHud button.active svg{fill:none;stroke-width:3}
+#area #orbitPod #orbitHud button:not(.active) ui-icon{fill:currentColor;margin-left:2px}
+#area #orbitPod #orbitHud button.active ui-icon{fill:none;stroke-width:3}
 #area #orbitPod.editingZone{pointer-events:auto}
 @media(max-width:850px){#area #orbitPod{right:10px;top:8px}}
 @media(max-height:520px){
@@ -326,24 +334,6 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #stage .card.pen:is(.moving,.typing,.dropReady){z-index:3500000!important}
 #stage .card.largeSurface{will-change:auto;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
-/* Text too long for a projected surface gets only a small view-in-2D target. */
-#stage .textFold{
- display:flex;align-items:center;gap:7px;min-width:0;width:100%;min-height:34px;
- font-size:13px;line-height:1.4;font-weight:500;color:var(--muted);
- padding:6px 10px;border-radius:11px;background:var(--soft);overflow-wrap:anywhere;
- font-variant-numeric:tabular-nums;user-select:none;cursor:grab;touch-action:none
-}
-#stage .textFold>svg{flex:none;color:var(--tone)}
-#stage .textFold>i{font-style:normal;color:var(--accent);margin-left:auto;white-space:nowrap;font-size:12px}
-#stage .card.chosen .textFold{cursor:pointer}
-#stage .ctitle .textFold,#stage .caption .textFold{padding:2px 4px;min-height:24px}
-#stage .card .inside>.textFold{margin-top:11px}
-#stage .card.plain .inside>.textFold{margin:0}
-#stage .card.pen .textInk:has(.textFold){align-items:center;font-size:14px!important;line-height:1.4}
-#stage .card .textFold{container-type:inline-size}
-@container (max-width:118px){#stage .textFold>i{display:none}}
-@container (max-width:68px){#stage .textFold>svg{display:none}}
-
 #drawer #pref-cardLimit{width:61px;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 #drawer input[data-pref=cardLimit]{min-width:42px;flex:1}
 #stage .card[data-measure]::after{font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
@@ -353,7 +343,7 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #drawer .stepBlock{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:3px 4px;border-bottom:1px solid var(--line);font-size:15px}
 #drawer .stepBlock[hidden]{display:none}
 #drawer .stepField{display:flex;align-items:center;background:var(--shade);border:1px solid var(--line);border-radius:11px;padding:1px 9px 1px 0;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
-#drawer #resizeStep{width:78px;text-align:right;background:none;border:none;padding:6px;font-size:15px;font-weight:500;font-family:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
+#drawer :is(#resizeStep,#crowdReminderAt,#cardCapacity){width:78px;text-align:right;background:none;border:none;padding:6px;font-size:15px;font-weight:500;font-family:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
 #menu.shapeList{width:206px;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:7px;border-radius:20px;max-height:calc(100dvh - 20px);overflow:auto}
 #menu.shapeList button{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:40px;padding:6px 9px;border-radius:13px;font-size:13px}
 #menu.shapeList button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
@@ -393,7 +383,7 @@ body #layoutInfo[hidden]{display:none}
 #layoutInfo .layoutRow #axisChoice{flex:none;width:92px}
 #layoutInfo .layoutRow button{height:34px;min-height:34px;font-size:13px;padding:5px 10px;flex:none}
 #layoutInfo .layoutRow button.iconbtn{padding:4px;width:30px}
-#layoutInfo .layoutRow button.primary svg{display:none}
+#layoutInfo .layoutRow button.primary ui-icon{display:none}
 #layoutInfo .layoutRow span{font-size:13px;padding-left:5px;color:var(--muted)}
 #layoutInfo .layoutRow input{flex:1;min-width:36px;accent-color:var(--ink);touch-action:none}
 #layoutInfo .layoutRow output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;min-width:39px;text-align:right}
@@ -430,11 +420,22 @@ body.customizing #area .editingZone{touch-action:none}
 #drawer .prefSlider[data-rate] small{min-width:52px;color:var(--ink);font-weight:550}
 #drawer .prefSlider[data-rate] input{flex:1;min-width:40px;max-width:48%}
 #drawer .spatialHelp{margin:4px 2px 10px;line-height:1.5}
+/* Only the cards and their extruded shells use performance corners. */
+html[data-performance3d=true] #cards .card,
+html[data-performance3d=true] #cards .card *,
+html[data-performance3d=true] #cards .card::before,
+html[data-performance3d=true] #cards .card::after,
+html[data-performance3d=true] #cards .card *::before,
+html[data-performance3d=true] #cards .card *::after{border-radius:0!important}
+html[data-performance3d=true] #cards .card input[type=range]::-webkit-slider-thumb,
+html[data-performance3d=true] #cards .card input[type=range]::-webkit-slider-runnable-track,
+html[data-performance3d=true] #cards .card ::-webkit-scrollbar-thumb{border-radius:0!important}
+html[data-performance3d=true] #stage .shell path{stroke-linejoin:miter;stroke-miterlimit:2}
 html[data-performance3d=true] #stage .card,
 html[data-performance3d=true] #stage .card .backPanel,
 html[data-performance3d=true] #stage .card .caption,
 html[data-performance3d=true] #stage .card .textInk{
- box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+ box-shadow:none!important;text-shadow:none!important
 }
 html[data-performance3d=true] :is(#sphere,#wires,#stage .pic,#stage .shell){filter:none!important}
 html[data-performance3d=true] #stage .card .pic{transition:none!important}
@@ -448,7 +449,7 @@ body .memoStrip.float{
  box-shadow:0 3px 15px #10152214,0 1px 3px #10152210;
  touch-action:auto;overscroll-behavior:contain;animation:none
 }
-html[data-glass=true]:not([data-contrast=true]) body .memoStrip.float{background-color:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+html[data-ui-glass=true]:not([data-contrast=true]) body .memoStrip.float{background-color:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 body .memoStrip :is(.memoRead,.memoEditor){
  display:block;box-sizing:border-box;margin:0;resize:none;border:0;border-radius:10px;
  font:inherit;font-size:15px;line-height:1.48;letter-spacing:normal;color:var(--ink);background:transparent;
@@ -471,7 +472,6 @@ body .memoStrip.shortMemo.float{padding:6px 9px 5px;gap:3px}
 
 #stage .card.pen.inkAway,#stage .card.pen.inkAway *{visibility:hidden!important;pointer-events:none!important}
 
-#stage.wheelPlane #cards,#stage.wheelPlane #wires{overflow:visible;transform-origin:0 0;will-change:transform}
 #drawer .lineFields .linePaint{grid-column:1/-1;justify-content:space-between;gap:10px}
 #drawer .linePaint .line{gap:9px}
 #drawer .linePaint .colorCode{display:flex;align-items:center;gap:2px;color:var(--muted);background:var(--soft);border-radius:9px;padding:0 9px;min-height:32px;font:14px monospace}
@@ -483,12 +483,236 @@ body .memoStrip.shortMemo.float{padding:6px 9px 5px;gap:3px}
 #drawer [data-a=autoLineColor]{white-space:nowrap;font-size:13px;padding:4px}
 #drawer [data-a=autoLineColor][aria-pressed=true]{color:var(--muted)}
 #stage .card.image .cardContent{position:relative}
-#stage .card.image .imageWindow{position:absolute;pointer-events:none;overflow:hidden;border-radius:13px;border:1px solid var(--line);background:var(--surface)}
-html[data-card-glass=true] #stage .card.image .imageWindow{background-color:var(--shade)}
-#stage .imageWindow canvas{position:absolute;pointer-events:none}
-#stage .card.image .pic.tiled{opacity:0!important}
 #stage .card.largeSurface,#stage .card.largeSurface :is(.pic,.cardContent,.backPanel){animation:none!important;transition:none!important}
 html[data-card-glass=true] #stage .card.largeSurface .backPanel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
 
 #selectionLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;contain:strict;z-index:3999999}
+
+/* Keep controls on a single card. Hover cannot reactivate a hidden handle. */
+#stage .card:not([data-resizable]) .resizeGrip{display:none!important;pointer-events:none!important}
+#stage .card.image:not([data-resizable]) .imageDrag{opacity:0;pointer-events:none}
+#stage #selectionLayer{will-change:transform}
+#stage #marquee{position:absolute;inset:0 auto auto 0;box-sizing:border-box;border:0;background:var(--shade);box-shadow:inset 0 0 0 1px var(--ink);border-radius:2px;pointer-events:none;contain:strict;will-change:transform;transition:none;animation:none}
+
+#area.spatial #stage[data-front-plane]{background:var(--surface)}
+
+html[data-card-glass=true] #stage .card.image[data-small-photo]{--cardBlur:none}
+
+body[data-opening] #area,body[data-opening] header,body[data-opening] #drawer{pointer-events:none}
+body[data-opening]{cursor:progress}
+/* Keep measured auto-heights and decoded image nodes intact on a round trip.
+   Both fronts and backs disappear together. Freehand ink is independent. */
+#stage #cards[data-outlines-only] .card:is(:not(.pen),.penText) *{
+ visibility:hidden!important;pointer-events:none!important
+}
+#stage #cards[data-outlines-only] .card:is(:not(.pen),.penText){
+ box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ /* 26 world pixels project to 1.3 screen pixels just below 5%. */
+ outline:26px solid var(--farLine,#a0a7b0);outline-offset:-26px;
+ clip-path:none!important;transition:none!important
+}
+#stage #cards[data-outlines-only] .card.image{background:var(--soft)!important}
+html[data-contrast=true] #stage #cards[data-outlines-only] .card{--farLine:var(--ink)}
+#stage #cards[data-outlines-only] .card:is(.plain,.penText){background:var(--panel)!important}
+#stage #cards[data-outlines-only] .card.chosen{outline-color:var(--accent)}
+/* Temporary frame for a deferred attachment or offscreen card. */
+#stage .card[data-silhouette]{
+ --farLine:#a0a7b0;--farPhoto:#d7dce3;contain:layout style;
+ box-shadow:none!important;background:var(--panel)!important;border:1px solid var(--farLine);
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:none!important;animation:none!important
+}
+html[data-theme=dark] #stage .card[data-silhouette]{--farLine:#808893;--farPhoto:#454b55}
+html[data-contrast=true] #stage .card[data-silhouette]{--farLine:var(--ink)}
+#stage .card.image[data-silhouette]{background:var(--farPhoto)!important}
+#stage .card:is(.group,.module)[data-silhouette]{border-style:dashed!important;background:var(--shade)!important}
+#stage .card[data-silhouette]::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--farLine);pointer-events:none}
+#stage .card[data-silhouette]:is(.goal,.progress){--farLine:var(--accent)}
+#fileStatus:empty{display:none}
+#fileStatus{font-variant-numeric:tabular-nums}
+
+/* Directory path and nested board cards */
+#upBoard{display:flex;align-items:center;gap:4px;flex:none;color:var(--muted);padding:0 9px 0 6px;border-radius:22px;height:36px}
+#upBoard span{max-width:min(16vw,168px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .nested .doc{min-width:0}
+#menu.directory{max-height:var(--menuRoom);overflow-y:auto;overscroll-behavior:contain}
+#cards .card.board:not([data-silhouette]){padding:0;overflow:hidden}
+.boardPortal{display:flex;align-items:center;gap:13px;min-height:86px;height:100%;padding:14px 11px 14px 18px;color:var(--ct)}
+.boardPortal>div{min-width:0;flex:1}
+.boardPortal strong{font-size:1.075em;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block;font-weight:620}
+.boardPortal small{color:var(--muted);display:flex;align-items:center;gap:7px;font-size:.83em;margin-top:4px}
+.boardPortal .iconbtn{background:var(--shade);flex:none;width:34px;height:34px}
+.boardPortal .boardGlyph{display:grid;place-items:center;flex:none;width:44px;height:48px;background:var(--soft);border-radius:13px;color:var(--ink)}
+.card.board.sized .boardPortal{min-height:0;padding-block:2px}
+.card.board.sized{container-type:inline-size}
+@container (max-width:205px){.boardPortal .boardGlyph{display:none}.boardPortal{padding-inline:10px;gap:5px}}
+@media(max-width:790px){
+ #upBoard{padding:0;width:34px;justify-content:center}
+ #upBoard span,header .nested .brand,header .nested .brand+.split{display:none}
+ .nested #boardname{max-width:30vw}
+}
+body.readingAtlas>header,body.readingAtlas>main{visibility:hidden;pointer-events:none}
+body.readingAtlas #stage{visibility:hidden}
+body.readingAtlas #cards{display:none}
+body.readingAtlas #toast{visibility:hidden}
+#atlas{position:fixed;inset:0;z-index:2147483000;touch-action:none;overscroll-behavior:none;user-select:none;background:var(--surface);color:var(--ink);isolation:isolate}
+#atlas canvas{position:absolute;pointer-events:none}
+#atlas .atlasTitle,#leaveAtlas{display:flex;align-items:center;justify-content:center;gap:10px;position:absolute;box-shadow:var(--lift);font-size:14px;font-weight:560;white-space:nowrap;border-radius:26px;height:44px;padding:0 20px}
+#atlas .atlasTitle{left:50%;transform:translateX(-50%);top:calc(16px + env(safe-area-inset-top));background:var(--panel)}
+#atlas .atlasTitle i{height:14px;width:1px;background:var(--border)}
+#leaveAtlas{right:calc(clamp(14px,2vw,22px) + env(safe-area-inset-right,0px));bottom:calc(17px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--panel);gap:6px;padding-inline:16px 22px}
+#leaveAtlas:focus:not(:focus-visible){outline:none}
+
+
+/* A table is a blank grid. Structural commands belong to the pointed cell. */
+#stage .card.table .dataSheet{width:100%}
+#stage .card.table .dataSheet td{padding:0;vertical-align:middle}
+#stage .card.table .dataSheet td:last-child{width:auto}
+#stage .card.table .dataSheet tbody tr:first-child{font-weight:inherit}
+#stage .card.table .dataSheet .cell{display:block;min-height:36px;margin:0;padding:7px 10px;line-height:1.45;max-width:none;min-width:86px;border-radius:0;overflow-wrap:anywhere}
+#stage .card.table .dataSheet .cell:empty::before{content:none}
+body:has(#menu.forCell:not([hidden])) .card.table td.cellFocus,
+#stage .card.table .dataSheet .cell[contenteditable]{box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--blueTint)}
+
+#stage .boardPortal .boardTitle{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5;min-height:1.5em;margin:0;padding:0;color:var(--ct)}
+#stage .boardPortal .boardTitle[contenteditable]{overflow:auto hidden;scrollbar-width:none;text-overflow:clip;box-shadow:inset 0 -1.5px var(--accent);border-radius:0;outline:0}
+#editBoardName{min-width:52px;max-width:min(26vw,240px);background:var(--shade);color:var(--ink);border:0;border-radius:18px;font-size:15px;font-weight:560;height:34px;padding:0 10px}
+@media(max-width:700px){#editBoardName{max-width:32vw;font-size:16px}}
+
+body #menu.context.boardExit{width:254px}
+body #menu.context.boardExit p{font-size:12px;line-height:1.55;color:var(--muted);margin:0 12px 10px;overflow-wrap:anywhere}
+
+#toast[data-crowded]{top:auto;bottom:calc(var(--bottom,12px) + 86px);width:max-content;max-width:calc(100% - 36px);pointer-events:none}
+
+@media(max-width:1099px){
+ #toast[data-crowded]{bottom:calc(var(--bottom,12px) + 139px)}
+}
+body:is(.panel,.writing) #toast[data-crowded]{visibility:hidden}
+
+
+/* Keep the independent controls plane transparent to pointer input on the canvas. */
+#area #stage{contain:strict;isolation:isolate}
+#uiPlane{position:absolute;inset:0;z-index:2;contain:layout paint;isolation:isolate;pointer-events:none}
+:where(#uiPlane)>:where(:not(#welcome)){pointer-events:auto}
+body[data-opening] #uiPlane>*{pointer-events:none}
+body>header .documentPill,body>header .end,#uiPlane :is(#toolbar,#selection,#history,#zoomtools,#modebar,#multiTools,#orbitPod,#flip),#drawer:not([hidden]){
+   will-change:transform;isolation:isolate
+}
+#uiPlane #zoomtools #percent{contain:layout paint;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Toolbars share an offline highlight. They stay on an independent
+   compositing layer, with no live blur sampled from the moving canvas. */
+html{--uiBase:var(--panel)}
+html[data-ui-glass=true]{--uiBase:color-mix(in srgb,var(--panel) 93%,transparent)}
+html[data-ui-glass=true][data-material=clear]{--uiBase:color-mix(in srgb,var(--panel) 81%,transparent)}
+html body :is(header .documentPill,header .end,.float,#drawer,#modal,#layoutInfo,#menu,#multiTools,#selection,#toolbar,#history,#modebar,#flip,#zoomtools,#orbitHud,.memoStrip){
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:var(--uiBase)!important
+}
+html[data-ui-glass=true] body :is(header .documentPill,header .end,.float,#drawer,#modal,#layoutInfo,#menu,#multiTools,#selection,#toolbar,#history,#modebar,#flip,#zoomtools,#orbitHud,.memoStrip){
+ background-image:var(--uiHighlight);background-size:100% 100%;background-repeat:no-repeat
+}
+#modal::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+#uiPlane #photoStatus{top:12px;left:var(--cornerInset,18px);height:34px;border-radius:18px;padding:0 13px;display:inline-flex;align-items:center;gap:7px;color:var(--body);border:1px solid var(--line);box-shadow:var(--lift);font-size:13px;font-weight:540;z-index:4}
+#photoStatus i{display:flex;color:var(--muted)}
+#photoStatus i ui-icon{width:16px;height:16px}
+body:is(.panel,.customizing,.writing,.readingAtlas) #uiPlane #photoStatus,#modebar:not([hidden]) ~ #photoStatus{visibility:hidden}
+#stage .card .photoHold{display:flex;justify-content:center;align-items:center;flex-direction:column;gap:6px;color:var(--muted);background:var(--soft);min-height:40px;overflow:hidden}
+#stage .photoHold ui-icon{flex-shrink:1}
+#stage .photoHold button{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:4px 10px;height:30px;flex:none;font-size:12px;line-height:1.3;white-space:nowrap;border-radius:15px}
+#stage .card .holdThumb{display:grid;place-items:center;background:var(--soft);color:var(--muted)}
+#stage .card .photoHold.boxPic{height:94px;width:100%}
+#drawer .photoControls{margin-top:12px}
+#drawer .photoControls .settingsGrid{margin:9px 0 4px}
+#drawer .photoControls .settingAction{justify-content:center}
+@media(max-width:700px){#uiPlane #photoStatus{left:10px;top:9px;height:32px;font-size:12px}}
+/* Both projections share one neutral palette. Keep selection, axes, line and
+   custom type colours independent from the glass and its reflected light. */
+html:not([data-theme=dark]):not([data-contrast=true]){
+ --glint:#ffffffeb;--shade:#0000000d;--glaze:#ffffffd9;--panel:#fff;--surface:#f6f6f6;
+ --soft:#efefef;--edge:#d4d4d4;--line:#e4e4e4;--border:#bcbcbc;--lift:0 4px 16px #0000000a,0 1px 3px #0000000d,0 0 0 .5px #00000012;
+ --cardTint:rgba(255,255,255,.68);--cardBlur:blur(17px);
+ 
+}
+html[data-theme=dark]:not([data-contrast=true]){
+ --glint:#ffffff24;--shade:#00000026;--glaze:#282828dd;--panel:#262626;--surface:#151515;
+ --soft:#333;--edge:#565656;--line:#404040;--border:#585858;--lift:0 4px 16px #0003,0 0 0 1px #ffffff14;
+ --cardTint:rgba(37,37,37,.72);
+}
+html[data-material=clear]:not([data-contrast=true]){
+ --cardTint:rgba(255,255,255,.31);--cardBlur:blur(2px);
+ 
+}
+html[data-material=clear][data-theme=dark]:not([data-contrast=true]){
+ --cardTint:rgba(34,34,34,.36);
+}
+#area #stage{background:var(--surface)}
+#area #stage .card:not(.pen,.group,.chosen){box-shadow:0 2px 6px #0000000a,0 6px 16px #0000000c,inset 0 0 0 1px var(--glint)}
+#area.spatial #stage .card .photoHold.overflowPhoto,.photoHold.overflowPhoto{font-size:12px;line-height:1.3}
+#stage .card .photoHold.overflowPhoto span{pointer-events:none}
+
+#cards.scalingPlane,#wires.scalingLinks{transform-origin:0 0;overflow:visible;will-change:transform}
+
+/* Only simplify the card surface. Transitions, controls, the canvas grid,
+   and interface glass follow their own settings in either projection. */
+html[data-performance2d=true] #cards .card,
+html[data-performance2d=true] #cards .card *,
+html[data-performance2d=true] #cards .card::before,
+html[data-performance2d=true] #cards .card::after,
+html[data-performance2d=true] #cards .card *::before,
+html[data-performance2d=true] #cards .card *::after{
+ border-radius:0!important;box-shadow:none!important;text-shadow:none!important;
+ filter:none!important
+}
+html[data-performance2d=true]:not([data-card-glass=true]) #cards .card:not(.pen,.group,[data-silhouette]){
+ background:var(--panel)!important
+}
+html[data-performance2d=true] #cards .card :is(input,button,textarea,[contenteditable]):focus-visible{
+ outline:2px solid var(--accent)!important;outline-offset:-2px
+}
+html[data-performance2d=true] #cards .card input[type=range]::-webkit-slider-thumb,
+html[data-performance2d=true] #cards .card input[type=range]::-webkit-slider-runnable-track,
+html[data-performance2d=true] #cards .card ::-webkit-scrollbar-thumb{border-radius:0!important;box-shadow:none!important}
+#drawer .switchRow:disabled{opacity:.58;cursor:default}
+html:not([data-depth-view=true]) #area #selection [data-a=depthDrag]{display:none!important}
+
+/* Move a repeating sheet under two static edge fades. No screen-size
+   mask pass is needed for the 2D grid. The second level only contributes
+   while zooming across the boundary between two spacings. */
+#area #dots{overflow:hidden;contain:strict}
+#dots>div{
+ position:absolute;left:0;top:0;pointer-events:none;
+ width:calc(134% + 52px);height:calc(134% + 52px);
+ transform-origin:0 0;will-change:transform,opacity;
+}
+#dots>div+div{width:calc(67% + 32px);height:calc(67% + 32px);opacity:0}
+#dots::before,#dots::after{
+ content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none;
+}
+#dots::before{top:0;height:14%}
+#dots::after{bottom:0;height:17%;transform:scaleY(-1)}
+
+#drawer .photoControls #photoProgress{font-variant-numeric:tabular-nums;color:var(--body);margin:10px 0 5px}
+#drawer .photoControls .settingAction:only-child{grid-column:1/-1}
+#drawer .photoControls .settingAction{height:auto;min-height:42px;padding:8px 5px;text-align:center;line-height:1.35}
+#drawer .photoControls [data-a=loadAllPhotos]:enabled{background:var(--blueTint);color:var(--accent);font-weight:560}
+#drawer .photoControls .settingAction:disabled{opacity:.55;cursor:default}
+
+#stage .depthRaster{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;contain:strict}
+#stage #depthLinks:focus-visible{outline-offset:-4px}
+
+/* The stage may be composited in tiles. Keep the permanent controls on
+   separate small surfaces with bounded geometry and no sampling behind. */
+body>header{isolation:isolate}
+body>header .end,body>header .documentPill{contain:layout style;backface-visibility:hidden}
+body>header .end{flex-shrink:0}
+body>header .end [data-a=preferences]{flex:none}
+#stage #cards[data-in-flight]{content-visibility:hidden;opacity:0;pointer-events:none}
+#stage #cards>[data-thaw]{display:none!important}
+@supports not (content-visibility:hidden){
+ #stage #cards[data-in-flight] .card,#stage #cards[data-in-flight] .card *{pointer-events:none!important}
+}
+
+/* A resident low-resolution face stays visible while its original decodes. */
+#stage .card.image .cachedPhoto{pointer-events:none}
+#stage .card.image .cachedPhoto+img.pic{display:none}
+#stage .card.image[data-silhouette]>.cachedPhoto{display:block;object-fit:contain;height:calc(100% - 14px)}

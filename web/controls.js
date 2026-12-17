@@ -1,10 +1,5 @@
 
 'use strict'
-Object.assign(icons,{
- sixDots:'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
- progress:'M2 9q0-2 2-2h16q2 0 2 2v6q0 2-2 2H4q-2 0-2-2ZM6 10v4m3-4v4m3-4v4',
- panels:'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 9h18M14 9v12'
-})
 let settingPage='look',customLayout=false,layoutMove=null,layoutPending=0,loadedFace=''
 const families={
  sans:'-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif',
@@ -27,15 +22,18 @@ function appearance(p){
    if(p.hidden.orbitPod===undefined)p.hidden.orbitPod=!!(p.hidden.sphere&&p.hidden.orbitHud)
    delete p.hidden.sphere;delete p.hidden.orbitHud
  }
- return {layouts:p.layouts&&typeof p.layouts==='object'?p.layouts:{},stepResize:p.stepResize!==false,resizeStep:Math.round(val(p.resizeStep,1,6000,20)),textLimit3D:val(p.textLimit3D,100,3000,500),cardLimit:Math.round(val(p.cardLimit,600,6000,1600)/100)*100,
- imageNames:!!p.imageNames,snap:!!p.snap,contrast:!!p.contrast,cardGlass:!!p.cardGlass,material:p.material==='clear'?'clear':'frost',face:Object.prototype.hasOwnProperty.call(families,p.face)?p.face:'sans',titleColor:safeColor(p.titleColor),textColor:safeColor(p.textColor),
+ return {layouts:p.layouts&&typeof p.layouts==='object'?p.layouts:{},stepResize:p.stepResize!==false,resizeStep:Math.round(val(p.resizeStep,1,6000,20)),cardLimit:Math.round(val(p.cardLimit,600,6000,1600)/100)*100,
+ imageNames:!!p.imageNames,snapDefaultOn:true,snap:p.snap!==false,contrast:!!p.contrast,material:p.material==='clear'?'clear':'frost',face:Object.prototype.hasOwnProperty.call(families,p.face)?p.face:'sans',titleColor:safeColor(p.titleColor),textColor:safeColor(p.textColor),
  thickness:val(p.thickness,4,52,22),fontSize:val(p.fontSize,12,23,15),dockGuard:p.dockGuard!==false,positions:p.positions||{},hidden:p.hidden||{},tools:{...extraToolDefaults,...(p.tools||{}),insert:false},order:Array.isArray(p.order)?p.order:[],labels:p.labels!==false}
 }
 function styleCard(n,el){
  const p=prefs()
- el.style.setProperty('--ct',p.contrast?'var(--ink)':safeColor(n.titleColor)||p.titleColor||'var(--ink)')
- el.style.setProperty('--cb',p.contrast?'var(--ink)':safeColor(n.textColor)||p.textColor||'var(--body)')
- el.style.setProperty('--cardFace',families[n.face]||families[p.face])
+ const title=p.contrast?'var(--ink)':safeColor(n.titleColor)||p.titleColor||'var(--ink)'
+ const body=p.contrast?'var(--ink)':safeColor(n.textColor)||p.textColor||'var(--body)'
+ const face=families[n.face]||families[p.face]
+ if(el._titleInk!==title){el.style.setProperty('--ct',title);el._titleInk=title}
+ if(el._bodyInk!==body){el.style.setProperty('--cb',body);el._bodyInk=body}
+ if(el._fontStack!==face){el.style.setProperty('--cardFace',face);el._fontStack=face}
 }
 function applyDesign(){
  const p=prefs()
@@ -79,11 +77,11 @@ function segments(k,items,value){
  return `<div class="segments">${items.map(([v,t])=>`<button data-a="pref" data-key="${k}" data-value="${v}" aria-pressed="${v===value}">${t}</button>`).join('')}</div>`
 }
 function glassSetting(p){
- if(p.contrast)return '<p class="tiny">高对比度已开启，暂时使用不透明面板和黑白文字。关闭后恢复玻璃效果和自选文字颜色。</p>'
+ if(p.contrast)return '<p class="tiny">高对比度已开启，液态玻璃已暂停。可在「外观」中关闭高对比度。</p>'
  return p.glass?`<div class="glassChoices">${segments('material',[['frost','毛玻璃'],['clear','高透明玻璃']],p.material)}</div>`:''
 }
 function prefTabs(){
- return `<div class="prefTabs">${[['look','外观'],['type','字体'],['layout','布局'],['canvas','画布'],['files','数据']].map(([k,s])=>`<button data-a="prefTab" data-page="${k}" aria-pressed="${settingPage===k}">${s}</button>`).join('')}</div>`
+ return `<div class="prefTabs">${[['look','外观'],['type','字体'],['layout','布局'],['canvas','画布'],['files','数据'],['labs','实验性功能']].map(([k,s])=>`<button data-a="prefTab" data-page="${k}" aria-pressed="${settingPage===k}">${s}</button>`).join('')}</div>`
 }
 function appearancePanel(p,toggle,slider){
  const cmd=(a,i,s)=>action(a,i,s,'settingAction')
@@ -110,6 +108,14 @@ function setColor(where,key,c){
  renderPanel(true);layout();save()
 }
 function handleSettingInput(el,finish){
+ if(el.id==='cardCapacity'){
+   if(finish)setPref('cardCapacity',el.value)
+   return true
+ }
+ if(el.id==='crowdReminderAt'){
+   if(finish)setPref('crowdReminderAt',el.value===''?prefs().crowdReminderAt:el.value)
+   return true
+ }
  if(el.id==='resizeStep'){
    if(finish){
      const next=el.value===''?prefs().resizeStep:Math.round(val(el.value,1,6000,prefs().resizeStep))
@@ -157,6 +163,34 @@ function updateMeter(el,finish){
  }
 }
 
+function setUiHidden(el,hidden){
+ if(el.hidden!==hidden)el.hidden=hidden
+}
+function syncMultiBar(){
+ const el=$('#multiTools')
+ if(!el)return
+ setUiHidden(el,!!panel||mode!=='select'||selected.size<2)
+ if(el.hidden)return
+ const count=el.querySelector('.multiCount')
+ if(!count)el.innerHTML=multiControls(selected.size)
+ else if(count.textContent!==selected.size+' 项'){
+   count.textContent=selected.size+' 项'
+   count.setAttribute('aria-label','已选 '+selected.size+' 项')
+ }
+}
+// A marquee changes only the selection. Preserve the existing toolbar, sphere
+// and scene instead of measuring and rebuilding every zone on pointerup.
+function showMultiSelection(){
+ lastToolbarState=null
+ const restoreToolbar=toolbar.hidden
+ selectionBar()
+ $('#flip').hidden=true
+ refreshOrbit();syncMultiBar()
+ const multi=$('#multiTools'),p=prefs(),loc=p.positions[orientationKey()]||{}
+ multi.classList.toggle('zoneOff',!!p.hidden.multiTools)
+ if(restoreToolbar&&!toolbar.hidden)placeZone(toolbar,loc.toolbar)
+ placeZone(multi,loc.multiTools)
+}
 const orientationKey=()=>innerWidth>innerHeight?'wide':'tall'
 function multiControls(count){
  const actionButton=(act,icon,name)=>`<button type="button" data-a="${act}" title="${name}" aria-label="${name}所选卡片">${ic(icon,19)}<span>${name}</span></button>`
@@ -166,8 +200,8 @@ function multiControls(count){
 }
 const layoutNames={...zones,headerTools:'顶部操作',headerBoard:'画布名称'}
 const layoutLabels={boards:'画布',preferences:'设置',storage:'保存',search:'搜索',overview:'总览',spin:'播放',flip:'视图',
-  memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'完成',shapes:'形状',undo:'撤销',redo:'重做',
-  fit:'适应',out:'缩小',in:'放大',resetzoom:'比例',sphere:'三维球',eraser:'橡皮擦',marker:'荧光笔',text:'文字批注',erase:'橡皮擦'}
+  depthDrag:'Z 轴',memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'完成',shapes:'形状',undo:'撤销',redo:'重做',
+  fit:'总览',out:'缩小',in:'放大',resetzoom:'比例',sphere:'三维球',eraser:'橡皮擦',marker:'荧光笔',text:'文字批注',erase:'橡皮擦'}
 let editZone='toolbar',editItem=''
 function layoutRoot(k){
  return k==='headerTools'?$('header .end'):k==='headerBoard'?$('header .documentPill'):$('#'+k)
@@ -186,17 +220,20 @@ function layoutButtons(el){
 function zoneStyle(k){
  return prefs().layouts?.[orientationKey()]?.[k]||{}
 }
-function applyButtonStyles(){
+function applyButtonStyles(plan){
  if(!prefs())return
  for(const k of Object.keys(layoutNames)){
    const el=layoutRoot(k)
    if(!el)continue
    const style=zoneStyle(k),buttons=style.buttons||{},axis=style.axis||''
    const modified=!!(axis||style.size&&style.size!==100||Object.keys(buttons).length)
+   if(!modified&&!customLayout&&!el.classList.contains('styledZone')&&!el.classList.contains('selectedZone'))continue
+   if(!modified&&k==='toolbar')el.style.removeProperty('--fitWidth')
    el.classList.toggle('styledZone',modified)
    el.classList.toggle('selectedZone',customLayout&&editZone===k)
    if(axis)el.dataset.axis=axis;else delete el.dataset.axis
-   for(const button of layoutButtons(el)){
+   const controls=layoutButtons(el)
+   for(const button of controls){
      const token=buttonKey(button),item=buttons[token]||{}
      const size=clamp((style.size||100)*(item.size||100)/100,65,175)
      button.classList.toggle('selectedTool',customLayout&&editZone===k&&token===editItem)
@@ -210,15 +247,15 @@ function applyButtonStyles(){
    }
    if(k==='toolbar'&&modified){
      const vertical=axis==='column'
-     const length=toolPlan(prefs()).dockSpan-20
-     const n=layoutButtons(el).filter(btn=>!btn.hidden)
+     const length=(plan||toolPlan(prefs())).dockSpan-20
+     const n=controls.filter(btn=>!btn.hidden)
      let units=0,fixed=0
      for(const btn of n){
        const zoom=+btn.style.zoom||1
        if(btn.dataset.faceAxis)fixed+=Math.ceil((btn.dataset.faceAxis==='row'?76:46)*zoom)
        else units+=zoom
      }
-     el.style.setProperty('--fitWidth',vertical?56:Math.max(32,Math.min(68,(length-fixed-n.length)/Math.max(1,units)))+'px')
+     el.style.setProperty('--fitWidth',(vertical?56:Math.max(32,Math.min(68,(length-fixed-n.length)/Math.max(1,units))))+'px')
    }
  }
 }
@@ -258,7 +295,9 @@ function writeButtonStyle(prop,value){
  deferSave()
 }
 function setupLayoutEditor(){
- $('#area').insertAdjacentHTML('beforeend','<div id="multiTools" class="float" role="toolbar" aria-label="多选操作" hidden></div>')
+ $('#uiPlane').insertAdjacentHTML('beforeend','<div id="multiTools" class="float" role="toolbar" aria-label="多选操作" hidden></div>')
+ // Build the hidden toolbar once. On release only the counter changes.
+ $('#multiTools').innerHTML=multiControls(2)
  const options=Object.entries(layoutNames).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')
  document.body.insertAdjacentHTML('beforeend',`<div id="layoutInfo" hidden>
    <div class="layoutRow"><select id="zoneChoice" aria-label="界面组件">${options}</select>
@@ -284,29 +323,68 @@ function chooseByPoint(el,e){
 }
 
 function placeZone(el,pos){
- const area=$('#area')
- if(!pos){el.classList.remove('relocated');el.style.removeProperty('--ux');el.style.removeProperty('--uy');return}
- const zoom=+el.style.zoom||1
- const maxX=Math.max(0,area.clientWidth-el.offsetWidth*zoom-12),maxY=Math.max(0,area.clientHeight-el.offsetHeight*zoom-12)
- el.style.setProperty('--ux',Math.round((6+clamp(pos[0],0,1)*maxX)/zoom)+'px')
- el.style.setProperty('--uy',Math.round((6+clamp(pos[1],0,1)*maxY)/zoom)+'px')
- el.classList.add('relocated')
+ if(!pos){
+   if(!el.classList.contains('relocated'))return
+   el.classList.remove('relocated');el.style.removeProperty('--ux');el.style.removeProperty('--uy');return
+ }
+ placeZones([[el,pos]])
+}
+function placeZones(entries){
+ if(!entries.length)return
+ // Complete geometry reads for all visible floating zones in a single pass.
+ const area=$('#area'),w=area.clientWidth,h=area.clientHeight
+ const positions=entries.map(([el,pos])=>{
+   const zoom=+el.style.zoom||1
+   const maxX=Math.max(0,w-el.offsetWidth*zoom-12),maxY=Math.max(0,h-el.offsetHeight*zoom-12)
+   return [el,Math.round((6+clamp(pos[0],0,1)*maxX)/zoom)+'px',
+     Math.round((6+clamp(pos[1],0,1)*maxY)/zoom)+'px']
+ })
+ for(const [el,x,y] of positions){
+   if(el.style.getPropertyValue('--ux')!==x)el.style.setProperty('--ux',x)
+   if(el.style.getPropertyValue('--uy')!==y)el.style.setProperty('--uy',y)
+   if(!el.classList.contains('relocated'))el.classList.add('relocated')
+ }
+}
+let lastToolbarState=null
+function syncToolbarLayout(){
+ // Explicit setting changes and resize events call updateLayout directly.
+ // Camera movement and toggling 2D / 3D leave dock geometry unchanged.
+ const p=prefs(),loc=p.positions[orientationKey()]
+ const picker=$('#selection')
+ const state=[p,innerWidth,innerHeight,mode,panel,customLayout,selected.size>1,
+    toolbar.hidden,picker.firstElementChild,$('#modebar').firstElementChild]
+ if(loc){
+   state.push(b.view.three,selected.size)
+   if(loc.selection)state.push(picker.querySelector('.ellipsis')?.textContent)
+ }
+ if(!customLayout&&lastToolbarState&&state.length===lastToolbarState.length&&state.every((v,i)=>v===lastToolbarState[i])){
+   if(typeof syncDockGuard==='function')syncDockGuard()
+   return
+ }
+ updateLayout()
+ lastToolbarState=state
 }
 function updateLayout(){
  if(!prefs())return
- const p=prefs(),loc=p.positions[orientationKey()]||{}
+ lastToolbarState=null
+ const p=prefs(),loc=p.positions[orientationKey()]||{},floating=[]
+ const plan=toolPlan(p)
  for(const key of Object.keys(zones)){
    const el=$('#'+key);if(!el)continue
    el.classList.toggle('zoneOff',!!p.hidden[key]&&!customLayout&&(key!=='modebar'||mode!=='connect'&&mode!=='follow'&&selected.size<2))
-   if(!el.hidden||customLayout)placeZone(el,loc[key])
+   if(!el.hidden||customLayout){
+     if(loc[key])floating.push([el,loc[key]])
+     else placeZone(el,null)
+   }
  }
- $('#finishMode').hidden=customLayout||!!panel||!p.hidden.modebar||mode!=='pen'
- placeTools(p)
- applyButtonStyles()
- if(!layoutPending)layoutPending=requestAnimationFrame(()=>{
+ setUiHidden($('#finishMode'),customLayout||!!panel||!p.hidden.modebar||mode!=='pen')
+ placeTools(p,plan)
+ applyButtonStyles(plan)
+ placeZones(floating)
+ if(layoutPending){cancelAnimationFrame(layoutPending);layoutPending=0}
+ if(floating.length&&!customLayout)layoutPending=requestAnimationFrame(()=>{
    layoutPending=0
-   if(customLayout)return
-   for(const [k,pos] of Object.entries(loc)){const el=$('#'+k);if(el&&!el.hidden&&zones[k])placeZone(el,pos)}
+   if(!customLayout)placeZones(floating.filter(([el])=>!el.hidden))
  })
 }
 function hideEditBars(){
@@ -330,6 +408,7 @@ function startLayout(){
    if(prefs().hidden[k]){el.hidden=true;continue}
    el.hidden=false;el.classList.add('editingZone')
  }
+ $('#modebar')._tool=null
  $('#modebar').classList.add('brushBar')
  $('#multiTools').innerHTML=multiControls(2)
  $('#modebar').innerHTML=brushControls()+action('stop','check','完成','primary')
@@ -346,10 +425,10 @@ function setupControls(){
  $('#fontFile').onchange=importFace
  setupLayoutEditor()
  window.addEventListener('resize',()=>{if(customLayout)hideEditBars();if(ready)updateLayout()})
- document.addEventListener('keydown',e=>{if(customLayout&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hideEditBars()}},true)
+ document.addEventListener('keydown',e=>{if(customLayout&&!modal.open&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hideEditBars()}},true)
  const selectedZone=e=>e.target.closest('.editingZone')
  document.addEventListener('pointerdown',e=>{
-   if(!customLayout||e.target.closest('#layoutInfo'))return
+   if(!customLayout||e.target.closest('#layoutInfo,#modal'))return
    e.stopImmediatePropagation();e.preventDefault()
    const el=selectedZone(e);if(!el)return
    chooseByPoint(el,e)
@@ -362,18 +441,19 @@ function setupControls(){
    e.preventDefault();e.stopImmediatePropagation()
    if(Math.hypot(e.clientX-layoutMove.sx,e.clientY-layoutMove.sy)<4)return
    const {el,x,y}=layoutMove,rect=$('#area').getBoundingClientRect()
-   const pos=[clamp((e.clientX-rect.left-x-6)/Math.max(1,rect.width-el.getBoundingClientRect().width-12),0,1),clamp((e.clientY-rect.top-y-6)/Math.max(1,rect.height-el.getBoundingClientRect().height-12),0,1)]
+   const bounds=el.getBoundingClientRect()
+   const pos=[clamp((e.clientX-rect.left-x-6)/Math.max(1,rect.width-bounds.width-12),0,1),clamp((e.clientY-rect.top-y-6)/Math.max(1,rect.height-bounds.height-12),0,1)]
    const k=orientationKey(),p=prefs().positions
    if(!p[k])p[k]={}
    p[k][el.id]=pos
    placeZone(el,pos)
  },{capture:true,passive:false})
  for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{
-   if(!customLayout||e.target.closest('#layoutInfo'))return
+   if(!customLayout||e.target.closest('#layoutInfo,#modal'))return
    e.stopImmediatePropagation();layoutMove=null
  },true)
  document.addEventListener('click',e=>{
-   if(customLayout&&!e.target.closest('#layoutInfo')){e.preventDefault();e.stopImmediatePropagation()}
+   if(customLayout&&!e.target.closest('#layoutInfo,#modal')){e.preventDefault();e.stopImmediatePropagation()}
  },true)
 }
 function handleControls(act,d,el){
@@ -384,9 +464,15 @@ function handleControls(act,d,el){
    const from=order.indexOf(d.key)
    moveTool(order,from,from+Number(d.step),true);return true
  }
- case 'resetToolOrder':p.order=[];updateLayout();renderPanel(true);save();return true
+ case 'resetToolOrder':
+   confirmReset('恢复任务栏顺序？','仅恢复工具的默认排列顺序，保留显示和隐藏设置。',()=>{
+     p.order=[];updateLayout();renderPanel(true);save()
+   });return true
  case 'prefTab':settingPage=d.page;renderPanel();return true
- case 'paintColor':setColor(d.where,d.key,d.color);return true
+ case 'paintColor':
+   if(d.color==='')confirmReset('重置文字颜色？','所选颜色将恢复为默认值。',()=>setColor(d.where,d.key,''))
+   else setColor(d.where,d.key,d.color)
+   return true
  case 'importFont':$('#fontFile').click();return true
  case 'removeFont':delete data.localFace;loadedFace='';for(const f of document.fonts)if(f.family==='Diejing Local')document.fonts.delete(f);setPref('face','sans');return true
  case 'numericProgress':{
@@ -399,8 +485,16 @@ function handleControls(act,d,el){
  }
  case 'arrangeUI':startLayout();return true
  case 'finishUI':hideEditBars();return true
- case 'editReset':p.positions={};p.layouts={};hideEditBars();startLayout();return true
- case 'resetUI':p.positions={};p.layouts={};p.hidden={};p.tools={};p.order=[];p.labels=true;applyPrefs();renderPanel(true);save();toast('已恢复默认布局');return true
+ case 'editReset':
+   confirmReset('重置界面布局？','将恢复横屏和竖屏下的组件位置、大小和排列方向。',()=>{
+     if(!customLayout)return
+     p.positions={};p.layouts={};hideEditBars();startLayout()
+   });return true
+ case 'resetUI':
+   confirmReset('恢复默认布局？','将重置组件位置、大小、显示状态、工具顺序和文字标签。画布内容不受影响。',()=>{
+     p.positions={};p.layouts={};p.hidden={};p.tools={};p.order=[];p.labels=true
+     applyPrefs();renderPanel(true);save();toast('已恢复默认布局')
+   });return true
  }
  return false
 }
@@ -418,7 +512,7 @@ function toolPlan(p){
  const count=ts.axis==='column'?Math.max(2,Math.floor(($('#area').clientHeight-24)/(51*(ts.size||100)/100))):Math.max(2,Math.floor(available/(mobile?40:49)))
  let keys=toolsList.filter(k=>k!=='|')
  if(count<keys.length){
-   const short=['plain','list','image',...(count>5?['pen']:[]),...(count>6?['module']:[]),'insert','goal']
+   const short=['plain','list','image',...(count>5?['pen']:[]),...(count>6?['board']:[]),...(count>7?['module']:[]),'insert','goal']
    keys=[...new Set([...short.filter(k=>keys.includes(k)),...keys])]
  }
  keys=[...new Set([...keys,...Object.keys(extraToolDefaults)])]
@@ -457,8 +551,8 @@ function toolOrderSettings(p){
     ${step(-1,'上移','fold',!i)}${step(1,'下移','down',i===order.length-1)}${visibility}</li>`
  }).join('')}</ol>`
 }
-function placeTools(p){
- const {order,visible,size,dockSpan,available}=toolPlan(p)
+function placeTools(p,plan=toolPlan(p)){
+ const {order,visible,size,dockSpan,available}=plan
  const area=$('#area')
  area.style.setProperty('--dockSpan',dockSpan+'px')
  const signature=order.join(' ')
@@ -476,15 +570,15 @@ function placeTools(p){
    }
    toolbar.dataset.order=signature
  }
- for(const button of toolbar.querySelectorAll('button'))button.hidden=!visible.includes(button.dataset.a)
+ for(const button of toolbar.querySelectorAll('button'))setUiHidden(button,!visible.includes(button.dataset.a))
  toolbar.style.setProperty('--toolWidth',size+'px')
  const sel=$('#selection')
- const captions={memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'取消'}
+ const captions={depthDrag:'Z 轴',memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'取消'}
  const actions=sel.querySelectorAll('button[data-a]')
  const hiddenActions=['duplicate','delete','memo'].slice(0,Math.max(0,actions.length-Math.floor(available/40)))
  for(const el of actions){
    const key=el.dataset.a
-   el.hidden=hiddenActions.includes(key)
+   setUiHidden(el,hiddenActions.includes(key))
    if(!captions[key]||el.querySelector('.dockCaption'))continue
    if(key==='memo'){
      el.title=key==='memo'?'查看备注':captions[key]

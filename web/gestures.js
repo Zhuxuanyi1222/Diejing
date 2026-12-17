@@ -3,20 +3,6 @@
 // Mobile WebView can cancel a captured pointer when a nested overflow area scrolls.
 // Use one stream per contact. Never rely on setPointerCapture for a finger.
 function attachContacts(surface,start,move,end){
- // In a large selection only the card under the pointer or keyboard focus
- // needs its live controls. The single overlay supplies the other outlines.
- function localControls(e){
-   if(selected.size<bulkLimit||gesture||panel)return
-   const el=e.target.closest?.('.card')
-   if(!el||!selected.has(el.dataset.id))return
-   if(e.type==='pointerout'||e.type==='focusout'){
-     if(el.contains(e.relatedTarget))return
-     el.classList.remove('chosen');litCards.delete(el.dataset.id)
-   }else{
-     el.classList.add('chosen');litCards.add(el.dataset.id)
-   }
- }
- for(const name of ['pointerover','pointerout','focusin','focusout'])surface.addEventListener(name,localControls)
  const nativeTouch=typeof window.TouchEvent!=='undefined'&&('ontouchstart' in window||navigator.maxTouchPoints>0)
  const owned=new Map(),pending=new Map()
  // Some Android input drivers only dispatch PointerEvents even when TouchEvent exists.
@@ -36,6 +22,10 @@ function attachContacts(surface,start,move,end){
      fn(e)
    }
  }
+ surface.addEventListener('lostpointercapture',e=>{
+   const g=gesture
+   if(g?.type==='box'&&g.id===e.pointerId&&pointers.has(e.pointerId))cancelBox(g)
+ })
  surface.addEventListener('pointerdown',onPointer(start))
  window.addEventListener('pointermove',onPointer(move))
  window.addEventListener('pointerup',onPointer(end))
@@ -78,7 +68,7 @@ function attachContacts(surface,start,move,end){
 // A marquee never changes the board or camera. Hit-test projected bounds once
 // per frame, keeping the live preview separate from the committed selection.
 let selectionLayer=null
-const bulkLimit=32
+const bulkLimit=2
 function boxPoint(g,e){
  if(g.screen!==cameraNow){
    g.screen=cameraNow
@@ -101,21 +91,40 @@ function boxBounds(g){
      if(q.y<top)top=q.y
      if(q.y>bottom)bottom=q.y
    }
-   bounds.push({id,left,top,right,bottom})
+   if(right<0||bottom<0||left>cameraNow.cx*2||top>cameraNow.cy*2)continue
+   // Separating axes of the convex projected face. Rectangle axes are
+   // already covered by the bounding box. Cache all other axes once.
+   const axes=[]
+   for(let i=0;i<pts.length;i++){
+     const q=pts[i],next=pts[(i+1)%pts.length],x=q.y-next.y,y=next.x-q.x
+     if(Math.abs(x)<1e-7||Math.abs(y)<1e-7)continue
+     let lo=Infinity,hi=-Infinity
+     for(const pt of pts){const a=x*pt.x+y*pt.y;lo=Math.min(lo,a);hi=Math.max(hi,a)}
+     axes.push({x,y,lo,hi})
+   }
+   bounds.push({id,left,top,right,bottom,axes})
  }
  return bounds
 }
 function boxHits(g,p,preview){
- const l=Math.min(g.start.x,p.x),r=Math.max(g.start.x,p.x)
- const t=Math.min(g.start.y,p.y),d=Math.max(g.start.y,p.y)
+ const w=cameraNow.cx*2,h=cameraNow.cy*2
+ const l=clamp(Math.min(g.start.x,p.x),0,w),r=clamp(Math.max(g.start.x,p.x),0,w)
+ const t=clamp(Math.min(g.start.y,p.y),0,h),d=clamp(Math.max(g.start.y,p.y),0,h)
  const result=new Set(g.initial)
- for(const a of boxBounds(g)){
-   if(a.left<=r&&a.right>=l&&a.top<=d&&a.bottom>=t)result.add(a.id)
+ scan:for(const a of boxBounds(g)){
+   if(a.left>r||a.right<l||a.top>d||a.bottom<t)continue
+   if(!(a.left>=l&&a.right<=r&&a.top>=t&&a.bottom<=d)){
+     for(const {x,y,lo,hi} of a.axes){
+       if(x*(x>0?r:l)+y*(y>0?d:t)<lo-1e-6||x*(x>0?l:r)+y*(y>0?t:d)>hi+1e-6)continue scan
+     }
+   }
+   result.add(a.id)
  }
  if(preview){
    const rect=$('#marquee')
+   rect.style.transform='translate3d('+l+'px,'+t+'px,0)'
+   rect.style.width=Math.max(1,r-l)+'px';rect.style.height=Math.max(1,d-t)+'px'
    rect.hidden=false
-   Object.assign(rect.style,{left:l+'px',top:t+'px',width:(r-l)+'px',height:(d-t)+'px'})
  }
  return result
 }
@@ -163,6 +172,7 @@ function refreshOutlines(){
  drawOutlines(selected.size>=bulkLimit?selected:null)
 }
 function queueBox(g,p){
+ if(!g.latest)renderPorts()
  g.latest=p
  if(g.frame)return
  g.frame=requestAnimationFrame(()=>{
@@ -170,7 +180,6 @@ function queueBox(g,p){
    if(g!==gesture||g.type!=='box')return
    if(!g.preview){
      // Suppress the old handles only once. Keep the old selection for cancel.
-     for(const el of portNodes.values())el.hidden=true
      for(const id of litCards)elements.get(id)?.classList.remove('chosen')
    }
    const previous=g.projection===cameraNow?g.preview:null
@@ -196,14 +205,33 @@ function cancelBox(g,keepContact=false){
  gesture=null
  if(!keepContact)pointers.delete(g.id)
  if(g.preview)highlight()
+ else renderPorts()
+ flushPictures()
+}
+function selectAllCards(){
+ if(!ready||switching||atlas||customLayout)return
+ if(gesture?.type==='box')cancelBox(gesture)
+ if(gesture)return
+ dismissContext();endTyping();stopFly();stopOrbit();cancelHold()
+ if(mode!=='select'||panel||source)changeMode('select')
+ const oldIndex=layoutIndex
+ layoutIndex=new Map(b.items.map(n=>[n.id,n]))
+ try{selected=new Set(b.items.filter(visibleItem).map(n=>n.id))}finally{layoutIndex=oldIndex}
+ lastField=null;secondTap=null;lastTap={time:0}
+ highlight();toolsState()
+ if(!selected.size)toast('当前画布没有可选卡片')
 }
 function commitBox(g,p){
+ $('#marquee').hidden=true;lastTap={time:0};secondTap=null
  cancelAnimationFrame(g.frame)
  // A pointerup may arrive between display frames, or without a final move.
  const exact=g.preview&&g.projection===cameraNow&&p.x===g.drawn.x&&p.y===g.drawn.y
  selected=exact?g.preview:boxHits(g,p,false)
  lastField=null
+ const fast=!panel&&mode==='select'&&!customLayout&&selected.size>=bulkLimit
  if(panel)closePanel(false)
  else highlight(exact&&selected.size>=bulkLimit)
- toolsState()
+ if(fast)showMultiSelection()
+ else toolsState()
+ flushPictures()
 }

@@ -20,13 +20,13 @@ body #menu.context button{
 }
 body #menu.context button:focus-visible{outline-offset:-2px}
 body #menu.context button:active{background:var(--soft)}
-body #menu.context button:not(.danger):not(.accentAction):not([data-wire])>svg:first-child{color:var(--muted)}
+body #menu.context button:not(.danger):not(.accentAction):not([data-wire])>ui-icon:first-child{color:var(--muted)}
 body #menu.context .cardActions button[data-a=styleMenu]::after{content:'';width:6px;height:6px;margin-inline:auto 3px;border-top:1.5px solid var(--muted);border-right:1.5px solid var(--muted);transform:rotate(45deg)}
 body #menu.context .menuTitle .ellipsis{font-weight:600;letter-spacing:.01em}
 body #menu.context .menuTitle button[data-a=dismiss]{background:var(--soft);border-radius:50%;color:var(--muted)}
-body #menu.context .menuTitle button[data-a=dismiss] svg{width:14px;height:14px}
+body #menu.context .menuTitle button[data-a=dismiss] ui-icon{width:14px;height:14px}
 body #menu.context .cardFooter button.danger{font-weight:550}
-body #menu.context button svg{width:16px;height:16px}
+body #menu.context button ui-icon{width:16px;height:16px}
 body #menu.context .menuTitle button.iconbtn{
  min-height:28px;height:28px;width:28px;padding:0;flex:none;margin:0 0 0 auto;
  justify-content:center
@@ -41,7 +41,7 @@ body #menu.context .cardFooter{
 body #menu.context .cardFooter button{
  justify-content:center;padding:4px 1px;gap:4px;min-height:32px;white-space:nowrap
 }
-body #menu.context .cardFooter button svg{width:15px;height:15px}
+body #menu.context .cardFooter button ui-icon{width:15px;height:15px}
 html[data-motion=true] body #menu.context:not([hidden]){animation:menuReveal .18s cubic-bezier(.19,.9,.2,1)}
 @keyframes menuReveal{from{opacity:0;scale:.965;translate:0 3px}to{opacity:1;scale:1;translate:0 0}}
 /* Preview a saved memo without opening the keyboard. */
@@ -52,7 +52,7 @@ body #menu.context button.memoPreview{
 }
 body #menu.context button.memoPreview:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--border)}
 body #menu.context .memoHeading{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}
-body #menu.context .memoHeading svg:last-child{margin-left:auto;width:13px;height:13px;color:var(--muted)}
+body #menu.context .memoHeading ui-icon:last-child{margin-left:auto;width:13px;height:13px;color:var(--muted)}
 body #menu.context .memoPeek{
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
  white-space:normal;overflow-wrap:anywhere;overflow:hidden;line-height:1.5;

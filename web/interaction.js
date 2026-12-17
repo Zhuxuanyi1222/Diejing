@@ -23,16 +23,13 @@ const selectedLine=()=>relations().find(t=>keyOf(t)===lineKey)
 let contextOrigin=null,skipInlineTap=''
 let eatRelease=false,lineKey='',menuCard='',holdTimer,rotationFrame=0,lastAngleTime=0,wirePoint=null,secondTap=null
 function attachControls(){
- icons.memo='M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 8h10M7 12h6'
- icons.contextBack='m14 6-6 6 6 6'
- icons.play='M7 4l13 8-13 8Z'
- icons.pause='M8 5v14M16 5v14'
- icons.edit='M14 4H5Q3 4 3 6v13q0 2 2 2h13q2 0 2-2v-8M9 15l1-4L19 2l3 3-9 9Z'
  const area=$('#area')
- area.insertAdjacentHTML('beforeend','<div class="float" id="selection" hidden></div>')
+ $('#uiPlane').insertAdjacentHTML('beforeend','<div class="float" id="selection" hidden></div>')
+ bindDepthDrag($('#selection'))
+ bindSpinTap($('#orbitHud'))
  drawer.setAttribute('aria-label','画布面板')
  stage.addEventListener('contextmenu',e=>{
-   if(e.target.closest('[contenteditable],textarea,input'))return
+   if(e.target.closest('[contenteditable],textarea,input')&&!e.target.closest('article.table .dataSheet td'))return
    e.preventDefault()
    if(mode==='follow'){changeMode('select');return}
    if(customLayout||gesture?.touch||rightOrbit||Date.now()<noMenuBefore||mode==='pen'||gesture&&!gesture.node&&e.pointerType!=='mouse')return
@@ -41,8 +38,10 @@ function attachControls(){
    const target=card?here(card.dataset.id):gesture?.node
    if(e.pointerType==='touch'||gesture?.type==='move')eatRelease=true
    cancelBox(gesture);cancelHold();gesture=null;pointers.clear()
-   if(wire)openLine(wire.dataset.wire)
-   else if(target)cardMenu(target,e.clientX,e.clientY)
+   if(flatGestureJob)layout()
+   const key=wire?.dataset.wire||(!target&&denseWireAt(localPoint(e)))
+   if(key)openLine(key)
+   else if(target)cardMenu(target,e.clientX,e.clientY,'point',e.target)
    else boardMenu(e.clientX,e.clientY)
  })
  stage.addEventListener('pointermove',e=>{
@@ -137,32 +136,50 @@ function scheduleMenu(e,node){
  holdTimer=setTimeout(()=>{
    if(gesture!==origin||origin.moved||pointers.size!==1)return
    gesture=null;pointers.clear()
-   eatRelease=true;cardMenu(node,px,py)
+   eatRelease=true;cardMenu(node,px,py,'point',e.target)
    pauseClick()
  },490)
 }
 function selectionBar(){
- const s=$('#selection'),n=selected.size===1&&here([...selected][0])
- s.hidden=!!panel||!n||mode!=='select'
- toolbar.hidden=(!s.hidden&&!prefs().hidden.selection)||mode==='connect'||mode==='follow'||mode==='pen'||!!panel
- if(s.hidden){s.innerHTML='';return}
+ const s=$('#selection'),n=selected.size===1&&here(selected.values().next().value)
+ setUiHidden(s,!!panel||!n||mode!=='select')
+ setUiHidden(toolbar,(!s.hidden&&!prefs().hidden.selection)||mode==='connect'||mode==='follow'||mode==='pen'||!!panel)
+ if(s.hidden){if(s.firstChild)s.replaceChildren();return}
+ // Keep focus, captions and customized button sizes when only the card changes.
+ const picked=s.firstElementChild,shape=n.type+':'+!!n.memo+':'+!!n.parent+':'+!!n.inkOwner
+ if(picked?.classList.contains('picked')&&s._shape===shape){
+   const label=picked.querySelector('.ellipsis'),title=surfaceTitle(n)
+   if(label.textContent!==title)label.textContent=title
+   const depthKey=s.querySelector('[data-a=depthDrag]')
+   if(depthKey&&(+depthKey.getAttribute('aria-valuemin')!==n.z-50||
+      Math.abs(+depthKey.getAttribute('aria-valuenow')-n.z-(n.shift||0))>.005))syncDepthValue(depthKey,n)
+   for(const button of s.querySelectorAll('button[data-id]'))if(button.dataset.id!==n.id)button.dataset.id=n.id
+   return
+ }
+ s._shape=shape
  const id=`data-id="${n.id}"`
  s.innerHTML=`<div class="picked">${ic(n.type,19)}<span class="ellipsis">${esc(surfaceTitle(n))}</span></div>`+
   (n.memo?action('memo','memo','备注','mutedbtn',id+' aria-label="查看备注" title="查看备注"'):'')+
-  split+btn('duplicate','copy','复制卡片')+btn('delete','trash','删除卡片','iconbtn danger')+
+  depthButton(n)+split+btn('duplicate','copy','复制卡片')+btn('delete','trash','删除卡片','iconbtn danger')+
   btn('cardMenu','more','更多操作','iconbtn',id)+btn('stop','close','取消选择')
 }
 function pickCard(n){
  if(!n)return
  if(panel)closePanel()
  selected.clear();selected.add(n.id);source='';mode='select'
+ const el=elements.get(n.id)
+ if(el&&!el._lite&&n.text?.length>4096&&heavyScene&&b.items.length>=12&&!b.view.three){
+   el._dirty=true;layout()
+ }
  toolsState();highlight()
 }
 function tapCard(n,g,e){
  const again=selected.size===1&&selected.has(n.id)&&mode==='select'
  if(!again||skipInlineTap===n.id){skipInlineTap='';pickCard(n);return}
+ if(outlinesOnly()&&!isStroke(n)&&n.type!=='board'){focusOn(n,1);return}
  if(positions.get(n.id)?.back){showCardFront(n);return}
- if(g.folded){openFullCard(n,g.childId);return}
+ if(n.type==='board'){if(g.field==='title')editBoardTitle(n);else openBoardCard(n);return}
+ if(elements.get(n.id)?._lite){revealBody(n);return}
  if(g.field)editHere(n,g.field,e)
  else if(n.type==='note'||n.type==='plain')editHere(n,'text')
  else if(n.type==='pen'&&n.kind==='text')editHere(n,'text')
@@ -350,6 +367,8 @@ function pickFollowTarget(p){
 }
 
 function cardEditActions(n,extra){
+ if(n.type==='group')return item('groupBoard','board','转为 Board',extra)+item('inline','edit','编辑名称',extra)
+ if(n.type==='board')return item('openBoard','board','进入子画布',extra)+item('renameChild','edit','重命名 Board',extra)+deleteBoardItem(n,true)
  const t=n.type
  if(t==='goal'||t==='list')return item('details',t,t==='goal'?'编辑条件':'编辑待办',extra)
  if(t==='image')return item('contextImage','eye','查看大图',extra)+item('download','export','下载图片',extra)+
@@ -361,36 +380,38 @@ function cardEditActions(n,extra){
 }
 function memoPreview(n,extra){
  if(!n.memo)return ''
- if(longTextCount(n.memo))return item('memo','memo','查看备注',extra)
  const text=n.memo.trim().replace(/\s+/g,' ')
  const brief=text.length>160?text.slice(0,160)+'…':text
  return `<button class="memoPreview" data-a="memo" ${extra} aria-label="查看备注">
    <span class="memoHeading">${ic('memo',16)}查看备注${ic('right',14)}</span>
    <span class="memoPeek" dir="auto">${esc(brief)}</span></button>`
 }
-function cardMenu(n,x,y,align='point'){
+function cardMenu(n,x,y,align='point',target=null){
  if(!n||!visibleItem(n))return
+ const cell=n.type==='table'&&align==='point'&&tableCellAt(n,target||document.elementFromPoint?.(x,y))
  stopOrbit();endTyping();secondTap=null
- const multi=selected.size>1&&selected.has(n.id)
+ const multi=!cell&&selected.size>1&&selected.has(n.id)
  if(!multi)pickCard(n)
  const title=multi?'已选 '+selected.size+' 项':surfaceTitle(n)
  const header=`<div class="menuTitle">${ic(multi?'group':n.type,17)}<span class="ellipsis">${esc(title)}</span>${btn('dismiss','close','关闭菜单')}</div>`
  if(multi){
-   menu.innerHTML=header+item('arrange','arr','一键整理','data-scope="selection" title="只整理所选卡片"')+item('group','group','分组')+item('duplicate','copy','复制所选')+item('delete','trash','删除所选','','danger')
+   menu.innerHTML=header+upItem()+item('selectAll','selectAll','全选')+item('arrange','arr','一键整理','data-scope="selection" title="只整理所选卡片"')+item('group','group','分组')+item('duplicate','copy','复制所选')+item('delete','trash','删除所选','','danger')
  }else{
    const extra=`data-id="${n.id}"`
-   const actions=cardEditActions(n,extra)+(n.memo?'':item('memo','memo','添加备注',extra))+
+   const actions=(cell?cellCommands(n,cell):cardEditActions(n,extra))+(n.memo?'':item('memo','memo','添加备注',extra))+
      item('styleMenu','tune','样式与层级',extra)+item('annotate','pen','自由批注',extra)+
-     followActions(n,extra)+
+     upItem()+followActions(n,extra)+
      convertMenu(n)+conditionMenu(n)+chartMenu(n)+boxActions(n)+
-     item('arrange','arr','一键整理','title="整理整张画布"')
+     item('selectAll','selectAll','全选')+item('arrange','arr','一键整理','title="整理整张画布"')
    const footer=item('duplicate','copy','复制','aria-label="复制卡片"')+
      item('centerCard','fit','定位',extra+' aria-label="定位卡片"')+
-     item('delete','trash','删除','aria-label="删除卡片"','danger')
-   menu.innerHTML=header+memoPreview(n,extra)+`<div class="cardActions">${actions}</div><div class="cardFooter">${footer}</div>`
+     (n.type==='board'?item('delete','more','删除选项','aria-label="Board 删除选项"'):item('delete','trash','删除','aria-label="删除卡片"','danger'))
+   const depthBar=b.view.three?'<div class="styleForm quickLayer">'+layerControl(n)+'</div>':''
+   menu.innerHTML=header+depthBar+memoPreview(n,extra)+`<div class="cardActions">${actions}</div><div class="cardFooter">${footer}</div>`
+   if(depthBar)wireLayerControl(n)
  }
  contextOrigin={id:n.id,x,y,align}
- menuCard=n.id;clickedMenu='';menu.className='float context cardPopup';menu.hidden=false
+ menuCard=n.id;clickedMenu='';menu.className='float context cardPopup'+(cell?' forCell':'');menu.hidden=false
  positionMenu(x,y,align)
 }
 function positionMenu(x,y,align='point'){
@@ -434,11 +455,10 @@ function beginLine(n){
  if(!n)return
  if(!b.items.some(t=>t!==n&&visibleItem(t))){toast('请先添加另一张卡片');return}
  changeMode('connect');source=n.id;wirePoint=null;highlight();toolsState()
- const w=stage.clientWidth,h=stage.clientHeight
- if(!b.items.some(other=>{
-   const p=positions.get(other.id)
-   return other!==n&&p&&p.x>15&&p.x<w-15&&p.y>67&&p.y<h-30
- }))fit()
+ const room=editRoom()
+ if(!b.items.some(other=>other!==n&&cornersInside(positions.get(other.id)?.corners,room))){
+   fitAfterEdit();layout();save()
+ }
 }
 function connect(a,c,dragged=false){
  if(!a||!c||a===c)return
@@ -529,7 +549,11 @@ function rimPoint(origin,dx,dy,margin){
  if(!Number.isFinite(dist))dist=0
  return {x:origin.x+ux*(dist+margin),y:origin.y+uy*(dist+margin)}
 }
-function edgePath(p,q,l){
+function wirePoints(out,kind,a,x1,y1,x2,y2,z){
+ out[0]=a.x;out[1]=a.y;out[2]=x1;out[3]=y1;out[4]=x2;out[5]=y2;out[6]=z.x;out[7]=z.y;out[8]=kind
+ return out
+}
+function edgePath(p,q,l,out=null){
  const dx=q.x-p.x,dy=q.y-p.y
  const hor=Math.abs(dx)>Math.abs(dy)
  const straight=l.route==='straight'
@@ -537,10 +561,16 @@ function edgePath(p,q,l){
  const gap=4*(l.scale||1),a=rimPoint(p,rx,ry,gap),z=rimPoint(q,-rx,-ry,gap)
  const x=(a.x+z.x)/2,y=(a.y+z.y)/2
  if(!straight&&((hor?(z.x-a.x)*Math.sign(dx):(z.y-a.y)*Math.sign(dy))<12*(l.scale||1))){
-   if(Math.abs(dy)>Math.abs(dx)*.3&&Math.abs(dx)>Math.abs(dy)*.3)return edgePath(p,q,{...l,route:'straight'})
+   if(Math.abs(dy)>Math.abs(dx)*.3&&Math.abs(dx)>Math.abs(dy)*.3)return edgePath(p,q,{...l,route:'straight'},out)
    const start=rimPoint(p,hor?0:1,hor?-1:0,gap),end=rimPoint(q,hor?0:1,hor?-1:0,gap)
    const bend=hor?Math.min(start.y,end.y)-55*(l.scale||1):Math.max(start.x,end.x)+55*(l.scale||1)
+   if(out)return hor?wirePoints(out,1,start,start.x,bend,end.x,bend,end):wirePoints(out,1,start,bend,start.y,bend,end.y,end)
    return hor?`M${start.x} ${start.y} V${bend} H${end.x} V${end.y}`:`M${start.x} ${start.y} H${bend} V${end.y} H${end.x}`
+ }
+ if(out){
+   if(straight)return wirePoints(out,0,a,a.x,a.y,z.x,z.y,z)
+   const kind=l.route==='elbow'?1:2
+   return hor?wirePoints(out,kind,a,x,a.y,x,z.y,z):wirePoints(out,kind,a,a.x,y,z.x,y,z)
  }
  const m=`M${a.x} ${a.y} `,end=`${z.x} ${z.y}`
  if(straight)return m+'L'+end
@@ -563,6 +593,8 @@ function previewWire(){
 
 function updateSpinButton(){
  const button=$('#orbitHud button'),playing=!!rotationFrame
+ if(button._playing===playing)return
+ button._playing=playing
  const label=playing?'暂停自动环绕':'自动环绕'
  button.title=label;button.setAttribute('aria-label',label)
  button.setAttribute('aria-pressed',String(playing))
@@ -571,32 +603,61 @@ function updateSpinButton(){
 }
 function refreshOrbit(){
  const pod=$('#orbitPod')
- pod.hidden=!customLayout&&(!b.view.three||!!panel||mode==='pen'||mode==='connect'||mode==='follow'||selected.size>1)
+ setUiHidden(pod,!customLayout&&(!b.view.three||!!panel||mode==='pen'||mode==='connect'||mode==='follow'||selected.size>1))
  if(pod.hidden)return
- updateSpinButton();drawSphere(customLayout)
+ updateSpinButton()
+ if(!preparingFlight||customLayout)drawSphere(customLayout)
 }
 function startOrbit(){
  if(rotationFrame){stopOrbit();return}
  if(!b.view.three)return
- fit(true);lastAngleTime=performance.now()
+ // Do not force a new scale when starting playback. Wait until the
+ // projected scene actually reaches an edge, then fit the orbit once.
+ let watchEdges=true
+ lastAngleTime=performance.now()
  function advance(t){
    if(!b.view.three||document.hidden||panel){stopOrbit();return}
    b.view.yaw=wrap(b.view.yaw+clamp(t-lastAngleTime,0,100)*prefs().speed*Math.PI/180000)
    lastAngleTime=t;layout()
+   if(watchEdges&&positions.size&&!insideRoom(editRoom())){watchEdges=false;fit(true)}
    rotationFrame=requestAnimationFrame(advance)
  }
  rotationFrame=requestAnimationFrame(advance);refreshOrbit()
 }
 function stopOrbit(){
  if(!rotationFrame)return
- cancelAnimationFrame(rotationFrame);rotationFrame=0;refreshOrbit();requestLayout();deferSave()
+ cancelAnimationFrame(rotationFrame);rotationFrame=0;refreshOrbit()
+ if(!pauseProjection())requestLayout()
+ deferSave()
 }
 function translateView(v,original,from,to){
  v.x=bound(original.x+from.x-to.x);v.y=bound(original.y+from.y-to.y)
  if(v.three)v.cz=bound((original.cz||0)+from.z-to.z)
 }
+// Intersect a screen displacement with the card's existing layer. Close
+// to edge-on, that intersection can escape to infinity. In that case use
+// the bounded camera-plane delta while leaving the layer itself intact.
+function dropOnPlane(cam,x,y,z,fallback){
+ const pos=cam.unproject(x,y,z)
+ if(Math.abs(pos.z-z)<1e-5&&Number.isFinite(pos.x)&&Number.isFinite(pos.y))return pos
+ return fallback
+}
 function dragItems(g,p){
  const v=b.view,from=g.cam.atDepth(g.start.x,g.start.y,g.d),to=g.cam.atDepth(p.x,p.y,g.d)
+ const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z
+ // A grouped child stays on its group's surface. Unbound cards, groups
+ // and independent annotations travel through XYZ as in 1.8.1.
+ const anchor=g.node
+ let plane=null
+ if(v.three&&anchor?.parent&&!g.moving.some(t=>t.n.id===anchor.parent)){
+   const z=depth(anchor)-(positions.get(anchor.id)?.inset||0)
+   const start=g.moving.find(t=>t.n===anchor)
+   if(start){
+     const o=g.cam.project(start.x,start.y,z)
+     const q=dropOnPlane(g.cam,o.x+p.x-g.start.x,o.y+p.y-g.start.y,z,null)
+     if(q)plane={dx:q.x-start.x,dy:q.y-start.y}
+   }
+ }
  for(const item of g.moving){
    const n=item.n
    if(item.inkPlane){
@@ -604,8 +665,9 @@ function dragItems(g,p){
      n.x=bound(item.x+z.x-a.x);n.y=bound(item.y+z.y-a.y)
      continue
    }
-   n.x=bound(item.x+to.x-from.x);n.y=bound(item.y+to.y-from.y)
-   if(v.three&&v.gap>0&&!n.parent)n.shift=clamp(item.shift+(to.z-from.z)/v.gap,-50,50)
+   const local=plane&&n.parent===anchor.parent
+   n.x=bound(item.x+(local?plane.dx:dx));n.y=bound(item.y+(local?plane.dy:dy))
+   if(v.three&&v.gap>0&&!n.parent&&!n.inkOwner)n.shift=clamp(item.shift+dz/v.gap,-50,50)
  }
 }
 function projectDrag(g,p){
@@ -622,6 +684,7 @@ function handleAction(act,d,el){
  switch(act){
  case 'preferences':if(panel==='preferences'){closePanel();toolsState()}else openPanel('preferences');break
  case 'flip':switchView();break
+ case 'deleteBoardDirect':confirmBoardDeletion(d.id,d.child);break
  case 'dismissBoard':break
  case 'fromHere':add(d.type,menuPosition);break
  case 'inline':{
@@ -636,7 +699,7 @@ function handleAction(act,d,el){
  case 'styleMenu':if(here(d.id))openStyleMenu(here(d.id));break
  case 'contextImage':{
    const n=here(d.id)
-   if(n?.type==='image')showModal('图片',`<img class="fullimage" src="${esc(n.data)}" alt="${esc(titleOf(n))}">`,null,'关闭')
+   if(n?.type==='image')openDetail(n,()=>showModal('图片',`<img class="fullimage" src="${esc(n.data)}" alt="${esc(titleOf(n))}">`,null,'关闭'))
    break
  }
  case 'contextBack':{
@@ -671,7 +734,13 @@ function handleAction(act,d,el){
  case 'lineEditor':openLine(d.wire);break
  case 'lineStyle':setLine(d.prop,d.value);break
  case 'autoLineColor':setLine('color','');break
- case 'lineDefault':setLine();break
+ case 'lineDefault':{
+   const line=selectedLine()?.obj
+   if(line)confirmReset('恢复关系线默认样式？','将重置这条关系线的颜色、粗细、方向和线型。',()=>{
+     if(selectedLine()?.obj===line)setLine()
+   })
+   break
+ }
  case 'removeLine':removeLine();break
  case 'startEdge':beginLine(here(d.id)||current());break
  case 'spin':startOrbit();break
@@ -684,8 +753,17 @@ function handleAction(act,d,el){
 
 // Anchor in screen space. Only the visible disc follows the projected corner scale.
 const portNodes=new Map()
+let resizeOwner=null
 function renderPorts(){
  const enabled=!(gesture?.type==='box'&&gesture.moved)&&selected.size===1&&mode==='select'&&!panel&&!customLayout&&!editor&&!heldSpace&&!!cameraNow
+ const target=enabled?elements.get(selected.values().next().value):null
+ if(resizeOwner!==target){
+   resizeOwner?.removeAttribute('data-resizable')
+   if(resizeOwner?._lite)resizeOwner.replaceChildren()
+   if(target?._lite)target.innerHTML=grip
+   target?.setAttribute('data-resizable','')
+   resizeOwner=target
+ }
  for(const [id,el] of portNodes){
    if(!enabled||!selected.has(id)||!positions.has(id)){el.remove();portNodes.delete(id)}
  }
@@ -702,9 +780,9 @@ function renderPorts(){
      dot.setAttribute('aria-label','建立或管理关系线')
      stage.append(dot);portNodes.set(id,dot)
    }
-   if(pos.edge||card.style.visibility==='hidden'){dot.hidden=true;continue}
+   if(pos.edge||card.style.visibility==='hidden'){setUiHidden(dot,true);continue}
    const point=pos.port||boundsFor(n,pos.back||pos.inkBack?cameraNow.opposite():cameraNow,pos.surface||pos,card.offsetWidth,card.offsetHeight)[1]
-   dot.hidden=point.x<0||point.y<0||point.x>cameraNow.cx*2||point.y>cameraNow.cy*2
+   setUiHidden(dot,point.x<0||point.y<0||point.x>cameraNow.cx*2||point.y>cameraNow.cy*2)
    const size=clamp(point.s||(pos.surface||pos).s,.16,1.4)
    const hit=Math.round((finePointer()?36:40)*clamp(Math.sqrt(size),.42,1))
    if(dot._portSize!==size){
@@ -712,7 +790,10 @@ function renderPorts(){
      dot.style.setProperty('--portZoom',String(size))
      dot.style.setProperty('--hit',hit+'px')
    }
-   if(!dot.hidden)dot.style.transform=`translate3d(${point.x}px,${point.y}px,0) translate(-50%,-50%)`
+   if(!dot.hidden&&(dot._x!==point.x||dot._y!==point.y)){
+     dot._x=point.x;dot._y=point.y
+     dot.style.transform=`translate3d(${point.x}px,${point.y}px,0) translate(-50%,-50%)`
+   }
  }
 }
 let portTarget=null
@@ -749,4 +830,78 @@ function abortPort(){
  pointers.clear();gesture=null;clearPort()
 }
 window.addEventListener('blur',()=>{if(stage.classList.contains('wiring'))clearPort()})
+
+
+// The orbit ball captures its drag. Some mobile WebViews then omit the
+// next compatibility click, so consume a deliberate playback tap once.
+function bindSpinTap(hud){
+ const button=hud.querySelector('button')
+ let press=null,handled=false
+ button.addEventListener('pointerdown',e=>{
+   handled=false
+   press=e.pointerType==='touch'&&e.isPrimary?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
+ })
+ button.addEventListener('pointercancel',()=>{press=null})
+ button.addEventListener('pointerup',e=>{
+   const t=press;press=null
+   if(!t||e.pointerId!==t.id)return
+   handled=true
+   if(Math.hypot(e.clientX-t.x,e.clientY-t.y)<=12&&button.contains(document.elementFromPoint(e.clientX,e.clientY)))button.click()
+ })
+ button.addEventListener('click',e=>{
+   if(e.isTrusted&&e.detail&&handled){handled=false;e.preventDefault();e.stopPropagation()}
+ })
+}
+
+// Keep the selected-card toolbar stable between projections. Only the
+// visibility of this control changes; neighbouring buttons retain focus.
+function depthButton(n){
+ if(n.parent||n.inkOwner)return ''
+ const label='左右滑动调整 Z 轴，向右增加，向左减小'
+ return '<button type="button" data-a="depthDrag" role="slider" aria-orientation="horizontal" aria-label="'+label+'" title="'+label+'" aria-valuemin="'+(n.z-50)+'" aria-valuemax="'+(n.z+50)+'" aria-valuenow="'+(n.z+(n.shift||0))+'">'+ic('depthDrag',20)+'</button>'
+}
+function syncDepthValue(el,n){
+ const z=+(n.z+(n.shift||0)).toFixed(2)
+ el.setAttribute('aria-valuemin',n.z-50);el.setAttribute('aria-valuemax',n.z+50)
+ el.setAttribute('aria-valuenow',z)
+ el.dataset.depth=z
+}
+function bindDepthDrag(bar){
+ let t=null
+ const active=()=>!customLayout&&b.view.three&&selected.size===1&&here(selected.values().next().value)
+ const key='[data-a=depthDrag]'
+ bar.addEventListener('pointerdown',e=>{
+   const el=e.target.closest(key),n=active()
+   if(!el||!n||e.button!==0||!e.isPrimary||t)return
+   e.preventDefault();stopFly();stopOrbit()
+   t={id:e.pointerId,el,n,shift:n.shift||0,x:e.clientX,y:e.clientY,unit:clamp(b.view.gap*b.view.s,42,135)}
+   el.setPointerCapture(t.id)
+   syncDepthValue(el,n);el.classList.add('depthActive')
+ })
+ function move(e){
+   if(!t||t.id!==e.pointerId||active()!==t.n)return
+   const d=e.clientX-t.x
+   if(!t.moved&&(Math.abs(d)<4||Math.abs(d)<Math.abs(e.clientY-t.y)))return
+   if(!t.moved){remember();t.moved=true}
+   t.n.shift=clamp(t.shift+d/t.unit,-50,50)
+   syncDepthValue(t.el,t.n);requestLayout()
+ }
+ function finish(e){
+   if(!t||e.pointerId!==t.id)return
+   if(e.type==='pointerup')move(e)
+   const done=t;t=null
+   done.el.classList.remove('depthActive')
+   if(done.moved&&here(done.n.id)===done.n){layout();save()}
+ }
+ bar.addEventListener('pointermove',move)
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(event,finish)
+ bar.addEventListener('keydown',e=>{
+   const el=e.target.closest(key),n=active()
+   if(!el||!n||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   if(!e.repeat)remember()
+   n.shift=clamp((n.shift||0)+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey?.01:.1),-50,50)
+   syncDepthValue(el,n);requestLayout();deferSave()
+ })
+}
 

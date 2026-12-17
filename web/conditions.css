@@ -22,9 +22,9 @@ html[data-card-glass=true] #stage .card .goalTile{background:var(--shade)}
  border-radius:7px;user-select:none;-webkit-user-select:none;color:var(--muted);touch-action:none
 }
 #stage .card .conditionTile .conditionHandle{cursor:grab}
-#stage .card .conditionTile .conditionHandle svg{stroke-width:3}
+#stage .card .conditionTile .conditionHandle ui-icon{stroke-width:3}
 #stage .card .conditionTile .conditionHandle:active{cursor:grabbing}
-#stage .card .conditionTile .conditionExtract svg{width:16px;height:16px}
+#stage .card .conditionTile .conditionExtract ui-icon{width:16px;height:16px}
 #stage .card.chosen .conditionTile button:is(.conditionHandle,.conditionExtract):is(:active,:hover,:focus-visible){
  color:var(--ink);background:var(--soft)
 }
@@ -42,7 +42,7 @@ html[data-card-glass=true] #stage .card .goalTile{background:var(--shade)}
  border-radius:12px;color:var(--ink);background:var(--panel);font-size:14px;
  border:1px solid var(--accent);box-shadow:0 7px 18px #12172827;z-index:36
 }
-.conditionGhost svg{flex:none;stroke-width:3}
+.conditionGhost ui-icon{flex:none;stroke-width:3}
 .conditionGhost span{min-width:0}
 .conditionGhost small{margin-left:auto;white-space:nowrap;flex:none;color:var(--tone);font-size:13px}
 .conditionGhost.conditionLift{color:var(--panel);background:var(--ink);border-color:var(--ink)}
@@ -52,7 +52,7 @@ html[data-card-glass=true] #stage .card .goalTile{background:var(--shade)}
 .conditionEditButtons button{color:var(--muted)}
 #drawer .conditionEditButtons .iconbtn{width:29px;height:29px;padding:1px}
 #drawer .conditionEditButtons .textbtn{font-size:13px;padding:5px 6px;gap:5px}
-#drawer .conditionEditButtons .textbtn svg{width:15px;height:15px}
+#drawer .conditionEditButtons .textbtn ui-icon{width:15px;height:15px}
 #drawer .conditionEditButtons .iconbtn:disabled{opacity:.25}
 @media(pointer:coarse){
  #stage .card .conditionTile{grid-template-columns:27px minmax(0,1fr)}
