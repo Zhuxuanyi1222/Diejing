@@ -12,7 +12,7 @@ def exercise(browser,w,h,mobile):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(canvas.ORIGIN+'/index.html')
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     cdp=ctx.new_cdp_session(p)
     ev=p.evaluate
     def click(sel):
@@ -231,7 +231,7 @@ def exercise(browser,w,h,mobile):
     ev("applyPrefs();render();save()")
     p.wait_for_timeout(230)
     p.reload()
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     assert ev("$('#toolbar [data-a=plain]').style.zoom==='1.25'&&$('#toolbar').dataset.axis==='column'")
     ev('startLayout()')
     click('#layoutInfo [data-a=editReset]')

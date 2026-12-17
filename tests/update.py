@@ -14,7 +14,7 @@ def exercise(browser, mobile):
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(canvas.ORIGIN+'/index.html')
-    page.wait_for_function('ready')
+    canvas.wait_ready(page)
     ev=page.evaluate
     cdp=ctx.new_cdp_session(page)
     def touch(kind,x=0,y=0):
@@ -68,7 +68,7 @@ def exercise(browser, mobile):
     ev("closePanel();save()")
     page.wait_for_timeout(160)
     page.reload()
-    page.wait_for_function('ready')
+    canvas.wait_ready(page)
     assert ev('prefs().textLimit3D===600&&prefs().cardLimit===1700&&b.view.three')
     assert ev("b.items[0].text==='界'.repeat(499)+'🍀末'")
     ev('resetPreferences();closePanel()')

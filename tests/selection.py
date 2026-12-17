@@ -14,7 +14,7 @@ def exercise(browser, mobile):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(canvas.ORIGIN+'/index.html')
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     ev=p.evaluate
     count=360 if mobile else 600
     ev("""num=>{

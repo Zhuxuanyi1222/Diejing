@@ -13,7 +13,7 @@ def exercise(browser,width,height,mobile):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(canvas.ORIGIN+'/index.html')
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     ev=p.evaluate
     ev("""()=>{
       window.resetScene=(three=false)=>{
@@ -51,6 +51,12 @@ def exercise(browser,width,height,mobile):
     for _ in range(18):
         ev("doAction('out')")
     assert ev('isFramed()') and abs(ev('b.view.s')-expected)<1e-7,ev('frameInfo()')
+    assert ev("!atlas&&$$('.card:not([hidden]) .cardContent').length===2&&!$('body>main').inert")
+    # A requested overview is still read-only. Reaching minimum zoom by itself is editable.
+    p.keyboard.press('f')
+    assert ev("!!atlas&&!!$('#atlas canvas')&&$('body>main').inert")
+    p.locator("#leaveAtlas").click()
+    assert ev("!atlas&&isFramed()")
     last=ev('canvasFrame()')
     ev("zoomTo(.00001,10,12);zoomTo(.000001,24,5)")
     assert ev('canvasFrame()')==last
@@ -79,9 +85,11 @@ def exercise(browser,width,height,mobile):
         for _ in range(5):p.mouse.wheel(0,350)
     p.wait_for_timeout(210)
     assert ev('isFramed()') and abs(ev('b.view.s')-expected)<.00001,ev('frameInfo()')
+    assert ev("!atlas&&!$('#leaveAtlas')&&!$('body>main').inert&&isFramed()")
     # Distant content must be visible even when the fit lies below the old 6% minimum.
     ev("b.items[0].x=-25000;b.items[1].x=25000;layout();zoomTo(.0001)")
     assert ev('b.view.s<.06&&b.view.s>0&&isFramed()'),ev('frameInfo()')
+    assert ev("!atlas&&!!$('.plain .bodyText')&&!!$('.module .cardContent')")
     assert ev("imported({app:'diejing',version:1,boards:[b]})[0].view.s===b.view.s")
     # Grid and standard steps have already been driven in update.py. Exercise
     # physical handle movement at the right edge, with a fixed left reference.
@@ -90,7 +98,9 @@ def exercise(browser,width,height,mobile):
        const area=viewRooms(false)[0],cx=stage.clientWidth/2
        const mid=(area.top+area.bottom-stage.clientHeight)/2
        put('plain',area.left-cx+83,mid-38,160,90)
-       const n=put('note',area.right-cx-149,mid+14,180,140)
+       // Keep the test handle clear of the floating zoom strip in landscape.
+       const handleRow=Math.min(mid+14,viewRooms()[0].bottom-stage.clientHeight/2-70)
+       const n=put('note',area.right-cx-149,handleRow,180,140)
        render();pickCard(n)
     }""")
     p.wait_for_timeout(100)
@@ -111,6 +121,10 @@ def exercise(browser,width,height,mobile):
     assert ev("gesture?.type==='resize'"),ev("gesture?.type")
     drag('Move',23)
     assert ev("canvasFrame()")==before and ev("b.items[1].size.w===200"),ev('frameInfo()')
+    drag('Move',81)
+    assert ev('b.view.s<1&&insideRoom(viewRooms(false)[0])'),ev('frameInfo()')
+    drag('Move',23)
+    assert ev("canvasFrame()")==before and ev("!gesture.entry.frame")
     drag('Move',81)
     assert ev('b.view.s<1&&insideRoom(viewRooms(false)[0])'),ev('frameInfo()')
     drag('End')

@@ -15,6 +15,14 @@ def route(r):
         return r.fulfill(path=file)
     return r.abort()
 
+def wait_ready(page):
+    # Evaluate individual samples from the automation process. A polled
+    # expression inside the page can conflict with its script-src CSP.
+    for i in range(180):
+        if page.evaluate("typeof ready!=='undefined'&&ready"):return
+        page.wait_for_timeout(40)
+    raise AssertionError('Workspace failed to load')
+
 def exercise(browser,w,h,mobile):
     ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=2 if mobile else 1,
         is_mobile=mobile,has_touch=mobile,offline=True,service_workers='block')
@@ -23,7 +31,7 @@ def exercise(browser,w,h,mobile):
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.goto(ORIGIN+'/index.html')
-    page.wait_for_function('ready',timeout=5000)
+    wait_ready(page)
     ev=page.evaluate
     ev("""async()=>{
       window.pauseFrames=async(n=3)=>{for(;n>0;n--)await new Promise(r=>requestAnimationFrame(r))}

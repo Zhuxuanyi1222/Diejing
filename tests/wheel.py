@@ -16,7 +16,7 @@ def exercise(browser, mobile):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(canvas.ORIGIN+'/index.html')
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     ev=p.evaluate
     ev("""()=>{
       Object.assign(data.prefs,{cardLimit:6000,motion:false,performance3D:false,glass3D:true})
@@ -83,7 +83,7 @@ def exercise(browser, mobile):
           return {...stats,first,s:b.view.s,drift:Math.hypot(v.x-anchor.x,v.y-anchor.y,v.z-anchor.z)}
         }""")
         print('wheel 240 inputs, four frames',mobile,three,info,flush=True)
-        assert info['read']==info['fit']==1 and info['paint']<=(4 if three else 0)
+        assert info['read']==1 and info['fit']==0 and info['paint']<=(4 if three else 0)
         assert abs(info['first']-1.2411)<.001 and abs(info['s']-1.5403)<.001 and info['drift']<.01
         p.wait_for_timeout(205)
         assert ev("""()=>{
@@ -102,7 +102,9 @@ def exercise(browser, mobile):
             }""")
         ev('burst(100,60)')
         p.wait_for_timeout(205)
-        assert ev("!zoomBurst&&Math.abs(b.view.s-overview().s)<.0001&&viewRooms().some(insideRoom)")
+        assert ev("!zoomBurst&&Math.abs(b.view.s-.2)<.0001")
+        assert ev("!atlas&&$$('.cardContent').length===3&&!$('.card[data-silhouette]')")
+        assert ev("!atlas&&!$('body>main').inert")
     print('PASS wheel floor, camera anchor, consistent flat strokes and hit targets',mobile,flush=True)
     ev("""async()=>{
       const n=make('image',0,0),a=document.createElement('canvas')
@@ -112,22 +114,22 @@ def exercise(browser, mobile):
       b.items=[n];b.edges=[]
       Object.assign(b.view,{s:3,x:0,y:0,cz:0,three:true,yaw:.07,pitch:.05})
       render();window.full=$('img.pic');await full.decode();await tick();await tick()
-      window.same=$('.imageWindow canvas')
+      window.originalData=n.data
     }""")
     for yaw in (.07,.09,.22,.51,.79,-.36,-.03):
         result=ev("""async angle=>{
           b.view.yaw=angle;layout();await tick()
           const el=elements.get(b.items[0].id),c=el.querySelector('.imageWindow canvas')
-          return [el.style.clipPath,full===$('img.pic'),c?.width,c?.height,getComputedStyle(el).visibility]
+          return [el.style.clipPath,full===$('img.pic'),full.naturalWidth,full.naturalHeight,getComputedStyle(el).visibility,!c&&full.src===originalData]
         }""",yaw)
-        assert result[0] and result[1] and 0<max(result[2:4])<=2048 and result[4]=='visible',result
+        assert result[0] and result[1] and result[2:4]==[4096,3072] and result[4]=='visible' and result[5],result
         shot=Image.open(io.BytesIO(p.screenshot(scale='css'))).convert('RGB')
         r,g,b=shot.getpixel((shot.width//2,shot.height//2))
         assert abs(r-203)+abs(g-80)+abs(b-55)<12,(yaw,r,g,b)
     assert ev("""()=>{
-      const tile=$('.imageWindow canvas')
+      const original=$('img.pic')
       for(let k=0;k<15;k++)layout()
-      return tile===$('.imageWindow canvas')
+      return original===$('img.pic')&&!$('.imageWindow,.tiled')&&original.src===originalData
     }""")
     ev("b.view.yaw=Math.PI;layout()")
     assert ev("!!$('.onBack')&&!$('.imageWindow')")
@@ -159,9 +161,14 @@ def exercise(browser, mobile):
     p.locator('.cardContent').hover()
     p.mouse.wheel(0,72)
     p.wait_for_timeout(180)
+    assert ev("$('.cardContent').scrollTop===0&&b.view.s<1&&!zoomBurst")
+    ev('b.view.s=1;layout();pickCard(b.items[0])')
+    p.locator('.cardContent').hover()
+    p.mouse.wheel(0,72)
+    p.wait_for_timeout(180)
     assert ev("$('.cardContent').scrollTop>0&&b.view.s===1&&!zoomBurst")
     assert not errors,errors
-    print('PASS oversized 3D reading, pixels, clipping, tile reuse, 2D original and inner scrolling',mobile,flush=True)
+    print('PASS oversized 3D reading, pixels, clipping, unchanged source, 2D original and inner scrolling',mobile,flush=True)
     ctx.close()
 
 

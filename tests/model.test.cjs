@@ -16,7 +16,11 @@ function workspace() {
   let sequence = 0
   const context = vm.createContext({
     crypto: { randomUUID: () => `id-${++sequence}` },
-    structuredClone, Blob,
+    structuredClone, Blob, File: require('node:buffer').File,
+    flushSave: async()=>true,
+    readSheet: async sheet=>sheet,
+    deliverFile(file) {context.output={blob:file,name:file.name}},
+    forceLocal:false,
     data: { boards: [] },
     URL: { createObjectURL: blob => blob, revokeObjectURL() {} },
     setTimeout: fn => fn(),
@@ -28,6 +32,8 @@ function workspace() {
   }
   // app.js also boots the DOM. Run just the export entry point and escaping
   // helper here, keeping the format and chart labels coupled to production.
+  const vault = source('vault.js')
+  vm.runInContext(vault.slice(vault.indexOf('function handlesFor'),vault.indexOf('let archiveTimer')),context)
   const app = source('app.js')
   const exporter = app.match(/^function exportData\(\)\s*\{[\s\S]*?^\}/m)
   const escape = app.match(/^const esc=.*$/m)
@@ -46,7 +52,7 @@ function workspace() {
 }
 
 async function backup(app) {
-  app.exportData()
+  await app.exportData()
   const { blob, name } = app.output
   assert.equal(blob.type, 'application/json')
   assert.match(name, /\.json$/)

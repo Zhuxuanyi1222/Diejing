@@ -12,7 +12,7 @@ def exercise(browser,w,h,mobile):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(canvas.ORIGIN+'/index.html')
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     cdp=ctx.new_cdp_session(p)
     ev=p.evaluate
     def click(sel):
@@ -240,7 +240,7 @@ def exercise(browser,w,h,mobile):
     ev("data.prefs.motion=true;setPref('glass3D');save()")
     p.wait_for_timeout(265)
     p.reload()
-    p.wait_for_function('ready')
+    canvas.wait_ready(p)
     assert ev("prefs().motionRate===2.5&&prefs().performance3D&&!prefs().glass3D&&b.items[2].lastInkOwner===b.items[1].id")
     ev("resetPreferences()")
     assert ev("prefs().motionRate===1.5&&!prefs().performance3D&&prefs().glass3D")
