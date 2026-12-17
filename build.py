@@ -15,12 +15,12 @@ OUT = ROOT / 'out'
 SDK = '1.0.2903.40'
 URL = f'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{SDK}/microsoft.web.webview2.{SDK}.nupkg'
 SHA = 'ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74'
-NAME = 'Diejing-1.0.3-windows-x64.exe'
+NAME = 'Diejing-1.0.4-windows-x64.exe'
 # Explicit allowlist. Development files and user content never enter the EXE.
-WEB = """index.html app.webmanifest icon192.png icon512.png mark.svg layers.svg
+WEB = """index.html app.webmanifest icon192.png icon512.png layers.png
 style.css new.css features.css charts.css conditions.css toolbar.css context.css interface.css
 icons.js model.js interaction.js workspace.js studio.js cards.js gestures.js controls.js
-space.js features.js conditions.js wires3d.js interface.js dockguard.js app.js""".split()
+space.js features.js conditions.js wires3d.js interface.js dockguard.js vault.js detail.js photo-cache.js tree.js atlas.js grid-plane.js spacing.js directory.css ui.css orbit.png capacity.js branch-restore.js renderer.js app.js""".split()
 
 
 def prepare():
