@@ -207,6 +207,17 @@ onEnvironment(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}",
     });
 
 
+// Ask the dynamic compositor for a faster clock while this window
+// is active. Static refresh displays retain the user's current mode.
+using BoostClock = HRESULT (WINAPI*)(BOOL);
+HMODULE composition;
+BoostClock boostClock;
+bool boosted;
+void preferFastFrames(bool enabled) {
+    if (!boostClock || boosted == enabled) return;
+    if (SUCCEEDED(boostClock(enabled ? TRUE : FALSE))) boosted = enabled;
+}
+
 LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_SYSCOMMAND:
@@ -215,7 +226,11 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         break;
+    case WM_ACTIVATE:
+        preferFastFrames(LOWORD(wp) != WA_INACTIVE && !HIWORD(wp));
+        break;
     case WM_SIZE:
+        preferFastFrames(wp != SIZE_MINIMIZED && GetForegroundWindow() == hwnd);
         if (controller) controller->put_IsVisible(wp != SIZE_MINIMIZED);
         resize();
         return 0;
@@ -246,6 +261,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_DESTROY:
+        preferFastFrames(false);
         window = nullptr;
         if (controller) controller->Close();
         if (view) { view->Release(); view = nullptr; }
@@ -281,7 +297,10 @@ int launch(HINSTANCE instance, int show) {
     if (!window) return 1;
     HMENU menu = GetSystemMenu(window, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.0.3 · 开源许可");
+    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.0.4 · 开源许可");
+    composition = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (composition) boostClock = reinterpret_cast<BoostClock>(
+        GetProcAddress(composition, "DCompositionBoostCompositorClock"));
     ShowWindow(window, show);
     UpdateWindow(window);
     HMODULE loader = LoadLibraryExW(loaderPath, nullptr,
@@ -314,6 +333,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS);
     if (FAILED(OleInitialize(nullptr))) return 1;
     int code = launch(instance, show);
+    preferFastFrames(false);
+    if (composition) FreeLibrary(composition);
     OleUninitialize();
     if (mutex) CloseHandle(mutex);
     return code;
