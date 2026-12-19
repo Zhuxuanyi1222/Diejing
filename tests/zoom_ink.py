@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,wait,sync_playwright
 import sys,math
 def exercise(pw,m):
@@ -10,7 +9,7 @@ def exercise(pw,m):
   el=p.locator(selector).first
   el.tap() if m else el.click()
  def save(name):
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/'+name+'.png',scale='css')
+  if m and 'android' in sys.argv[1]:p.screenshot(path='qa104p27/'+name+'.png',scale='css')
  ev("""m=>{
  Object.assign(data.prefs,{motion:false,snap:false,autoFile:false});applyPrefs()
  const a=Object.assign(make('note',-193,-36),{title:'A',z:1.1,manualLayer:true})
@@ -24,7 +23,7 @@ def exercise(pw,m):
  window.pose=()=>b.items.map(n=>positions.get(n.id))
  window.lineNode=$('.flatWire .wireHit')
  }""",m)
- assert ev("editFloor()===.20&&!prefs().autoZoomFloor&&Number.isFinite(cameraNow.focal)&&pose()[0].s>pose()[1].s&&$$('.shell').length>0")
+ assert ev("editFloor()===.20&&prefs().autoZoomFloor&&Number.isFinite(cameraNow.focal)&&pose()[0].s>pose()[1].s&&$$('.shell').length>0")
  assert ev("!!lineNode&&!$('.wire3D')")
  save('front')
  ink=ev("""()=>{
@@ -73,6 +72,7 @@ def exercise(pw,m):
  assert result[0]<1e-5 and not result[1] and abs(result[2]-.2)<1e-5 and result[3]<.1
  ev("openPanel('preferences')")
  tap('[data-a=prefTab][data-page=canvas]')
+ tap('[data-key=autoZoomFloor]')
  ev("""()=>{const q=$('[data-pref=minZoom]');q.value=33;q.dispatchEvent(new Event('input',{bubbles:true}))}""")
  wait(p,'Math.abs(b.view.s-.33)<.0001')
  save('prefs')

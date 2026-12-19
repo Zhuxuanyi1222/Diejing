@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,wait,sync_playwright
 import sys
 def run(pw,m):
@@ -42,9 +41,10 @@ def run(pw,m):
  after=ev("samples()")
  assert before==after,[(l,r) for l,r in zip(before,after) if l!=r]
  assert ev("motionAllowed()&&prefs().motion&&getComputedStyle($('.card')).borderRadius==='0px'&&document.documentElement.dataset.uiGlass==='false'")
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/prefs.png',scale='css')
+ if m and 'android' in sys.argv[1]:p.screenshot(path='qa104p27/prefs.png',scale='css')
  ev("setPref('performanceGlobal')")
  assert ev("!prefs().performanceGlobal&&!fast2D()&&!fast3D()&&!prefs().performance2D&&!prefs().performance3D")
+ tap('[data-a=prefTab][data-page=labs]')
  tap('[data-key=performanceGlobal]')
  assert ev("prefs().performanceGlobal&&fast2D()&&fast3D()&&prefs().performance2D&&prefs().performance3D")
  assert ev("!$('[data-key=performanceGlobal]').disabled&&$('[data-key=performanceGlobal]').getAttribute('aria-checked')==='true'&&!$('[data-key=performance2D],[data-key=performance3D]')")
@@ -52,7 +52,7 @@ def run(pw,m):
  p.wait_for_timeout(280)
  assert ev('flushSave()')
  p.reload();wait(p,"ready&&prefs().performanceGlobal&&prefs().performance2D&&prefs().performance3D")
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/plane.png',scale='css')
+ if m and 'android' in sys.argv[1]:p.screenshot(path='qa104p27/plane.png',scale='css')
  assert ev("()=>{switchView();return !!flight&&motionAllowed()}")
  wait(p,"!flight&&b.view.three&&document.documentElement.dataset.performance3d==='true'")
  ev("setPref('performanceGlobal')")

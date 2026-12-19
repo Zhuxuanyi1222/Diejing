@@ -24,12 +24,12 @@ function syncDockGuard(){
 function armDock(button){
  disarmDock()
  const key=button.dataset.a
- const verb={undo:'撤销',redo:'重做',delete:'删除卡片',duplicate:'复制卡片',memo:'查看备注',
-   startEdge:'新建关系线',cardMenu:'打开更多',stop:'取消选择',insert:'打开插入菜单',
-   image:'导入图片',pen:'开始批注'}
- const label=verb[key]||('添加'+(names[key]||button.textContent.trim()))
+ const verb={undo:uiText('撤销'),redo:uiText('重做'),delete:uiText('删除卡片'),duplicate:uiText('复制卡片'),memo:uiText('查看备注'),
+   startEdge:uiText('新建关系线'),cardMenu:uiText('打开更多'),stop:uiText('取消选择'),insert:uiText('打开插入菜单'),
+   image:uiText('导入图片'),pen:uiText('开始批注')}
+ const label=verb[key]||(uiText('添加')+(names[key]||button.textContent.trim()))
  button.classList.add('dockArmed')
- dockHint.textContent='再点一次'+label
+ dockHint.textContent=uiText('再点一次')+label
  dockHint.classList.toggle('warn',key==='delete')
  dockHint.hidden=false
  const r=button.getBoundingClientRect(),w=dockHint.offsetWidth,h=dockHint.offsetHeight

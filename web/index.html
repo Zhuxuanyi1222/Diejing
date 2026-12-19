@@ -45,7 +45,7 @@
     <div id="uiPlane">
     <button id="photoStatus" class="float" type="button" hidden data-a="photoSettings" aria-label="查看已暂停的图片和画布设置"><i data-i="image"></i><span></span></button>
     <div id="orbitPod" hidden>
-      <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动旋转，点击坐标轴切换视角"></canvas>
+      <canvas id="sphere" role="application" tabindex="0" aria-label="三维球，拖动环绕，点击坐标轴切换视角" title="拖动三维球环绕，点击坐标轴切换视角"></canvas>
       <div class="float" id="orbitHud"><button data-a="spin" aria-label="自动环绕" aria-pressed="false" title="自动环绕"></button></div>
     </div>
     <button class="float" id="flip" data-a="flip" aria-label="切换到 3D"></button>
@@ -87,6 +87,7 @@
 <input hidden type="file" id="upload" multiple accept="image/*">
 <input hidden type="file" id="restore" accept=".json,application/json">
 <script src="icons.js"></script>
+<script src="locale.js"></script>
 <script src="model.js"></script>
 <script src="interaction.js"></script>
 <script src="workspace.js"></script>

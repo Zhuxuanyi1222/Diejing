@@ -195,7 +195,6 @@ html body.panel #drawer{height:auto;min-height:0;max-height:min(650px,calc(100% 
 html body.panel #drawer:has(.settingsBody){height:min(629px,calc(100% - var(--header) - 24px));width:min(408px,calc(100% - 20px))}
 html body.panel #drawer:has(.prefTabs [data-page=look][aria-pressed=true]){height:auto}
 html body.panel #drawer:has(.prefTabs :is([data-page=files],[data-page=labs])[aria-pressed=true]){height:auto}
-html body.lineSheet #drawer{width:min(530px,calc(100vw - 20px))}
 html body.detailSheet #drawer{height:auto;width:min(420px,calc(100vw - 18px));max-height:min(520px,calc(100% - var(--header) - 22px))}
 html body #drawer #panelHead{padding:12px 16px 7px 19px;min-height:52px;border-bottom:0}
 #drawer #panelHead h2{font-size:18px;font-weight:640}
@@ -343,7 +342,7 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #drawer .stepBlock{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:3px 4px;border-bottom:1px solid var(--line);font-size:15px}
 #drawer .stepBlock[hidden]{display:none}
 #drawer .stepField{display:flex;align-items:center;background:var(--shade);border:1px solid var(--line);border-radius:11px;padding:1px 9px 1px 0;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
-#drawer :is(#resizeStep,#crowdReminderAt,#cardCapacity){width:78px;text-align:right;background:none;border:none;padding:6px;font-size:15px;font-weight:500;font-family:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
+#drawer :is(#resizeStep,#cardCapacity){width:78px;text-align:right;background:none;border:none;padding:6px;font-size:15px;font-weight:500;font-family:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
 #menu.shapeList{width:206px;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:7px;border-radius:20px;max-height:calc(100dvh - 20px);overflow:auto}
 #menu.shapeList button{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:40px;padding:6px 9px;border-radius:13px;font-size:13px}
 #menu.shapeList button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
@@ -516,6 +515,10 @@ body[data-opening]{cursor:progress}
 html[data-contrast=true] #stage #cards[data-outlines-only] .card{--farLine:var(--ink)}
 #stage #cards[data-outlines-only] .card:is(.plain,.penText){background:var(--panel)!important}
 #stage #cards[data-outlines-only] .card.chosen{outline-color:var(--accent)}
+#area[data-preview-only] #stage :is(#cards,#wires,#depthLinks),
+#area[data-preview-only] #stage :is(#cards,#wires) *{pointer-events:none!important}
+#area[data-preview-only] #wires .wireHit{display:none}
+body:not(.customizing) #area[data-preview-only] :is(#welcome .actions,#multiTools button[data-a=group]){display:none!important}
 /* Temporary frame for a deferred attachment or offscreen card. */
 #stage .card[data-silhouette]{
  --farLine:#a0a7b0;--farPhoto:#d7dce3;contain:layout style;
@@ -581,14 +584,6 @@ body:has(#menu.forCell:not([hidden])) .card.table td.cellFocus,
 
 body #menu.context.boardExit{width:254px}
 body #menu.context.boardExit p{font-size:12px;line-height:1.55;color:var(--muted);margin:0 12px 10px;overflow-wrap:anywhere}
-
-#toast[data-crowded]{top:auto;bottom:calc(var(--bottom,12px) + 86px);width:max-content;max-width:calc(100% - 36px);pointer-events:none}
-
-@media(max-width:1099px){
- #toast[data-crowded]{bottom:calc(var(--bottom,12px) + 139px)}
-}
-body:is(.panel,.writing) #toast[data-crowded]{visibility:hidden}
-
 
 /* Keep the independent controls plane transparent to pointer input on the canvas. */
 #area #stage{contain:strict;isolation:isolate}
@@ -706,13 +701,27 @@ body>header{isolation:isolate}
 body>header .end,body>header .documentPill{contain:layout style;backface-visibility:hidden}
 body>header .end{flex-shrink:0}
 body>header .end [data-a=preferences]{flex:none}
-#stage #cards[data-in-flight]{content-visibility:hidden;opacity:0;pointer-events:none}
-#stage #cards>[data-thaw]{display:none!important}
-@supports not (content-visibility:hidden){
- #stage #cards[data-in-flight] .card,#stage #cards[data-in-flight] .card *{pointer-events:none!important}
-}
+/* A scroller can cost two compositor layers even at thumbnail size.
+   Keep programmatic scroll offsets while only selected cards scroll by hand. */
+#stage #cards[data-dense] .card:not(.chosen,.typing) :is(.cardContent,.dataScroll,.plot,.boxList){overflow:hidden}
+#stage #cards[data-dense]{will-change:transform}
+#stage #cards[data-in-flight]{opacity:0;pointer-events:none}
+#stage #cards[data-in-flight] :is(.card,.card *,.shell){pointer-events:none!important}
 
 /* A resident low-resolution face stays visible while its original decodes. */
 #stage .card.image .cachedPhoto{pointer-events:none}
 #stage .card.image .cachedPhoto+img.pic{display:none}
 #stage .card.image[data-silhouette]>.cachedPhoto{display:block;object-fit:contain;height:calc(100% - 14px)}
+
+/* Show foreground controls on the first paint under load. */
+html[data-motion=true] body[data-busy-board] :is(#menu,#modal,#drawer):not([hidden]){animation:none}
+body[data-busy-board] #drawer{contain:layout paint style;isolation:isolate}
+
+/* Relation text follows the projected route. */
+#wires.scalingLinks .wireCaption>*{transform:var(--wire-adjust,none);transform-origin:0 0}
+.wireCaption{fill:var(--ink);pointer-events:all;pointer-events:bounding-box;cursor:pointer;touch-action:manipulation}
+.wireCaption rect{fill:var(--panel);stroke:var(--border);stroke-width:1}
+.wireCaption text{white-space:pre;letter-spacing:normal;pointer-events:none}
+#stage.draw .wireCaption,#stage.hand .wireCaption{pointer-events:none}
+#wires .wireCaption:hover{fill:var(--accent)}
+#wires .wireCaption:hover rect{stroke:var(--accent)}

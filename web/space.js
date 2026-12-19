@@ -249,12 +249,12 @@ function characterCount(value){
 }
 function surfaceTitle(n){return titleOf(n)}
 function backHTML(n,title){
- const kind=names[n.type]||'卡片'
+ const kind=names[n.type]||uiText('卡片')
  const label=n.type==='pen'&&n.kind!=='text'?'':title
  const stats=n.type==='goal'||n.type==='list'?metrics(b,n):null
  const ratio=stats&&stats.parts.length?stats.value:n.type==='progress'?(n.progress||0)/100:null
  const meter=ratio===null?'':`<div class="backMeter"><i><b style="width:${100*ratio}%"></b></i><span>${ratioStr(ratio)}</span></div>`
- return `<div class="backHead">${ic(n.type,16)}<span>${esc(kind)}</span><small>背面</small></div>
+ return `<div class="backHead">${ic(n.type,16)}<span>${esc(kind)}</span><small>${uiText('背面')}</small></div>
  <div class="backCenter"><ui-icon class="emblem" data-img="emblem" aria-hidden="true"></ui-icon><strong>${esc(label)}</strong></div>${meter}`
 }
 function presentFace(n,el,p){
@@ -271,13 +271,13 @@ function presentFace(n,el,p){
  if(rear?.parentElement!==el)rear=null
  if(!rear){
    rear=document.createElement('div');rear.className='backPanel'
-   rear.title='选中后再次点击，转到正面'
+   rear.title=uiText('选中后再次点击，转到正面')
    el.append(rear);el._rear=rear
  }
  if(!el.dataset.side||rear._stamp!==el._last||rear._title!==el._faceTitle){
    el.dataset.side='back'
    rear.innerHTML=backHTML(n,el._faceTitle);rear._stamp=el._last;rear._title=el._faceTitle
-   el.ariaLabel=el._faceTitle+' · 背面'
+   el.ariaLabel=el._faceTitle+` ${uiText('· 背面')}`
  }
 }
 function showCardFront(n,animate=true){
@@ -522,13 +522,36 @@ function followEdge(g){
 function editFloor(){
  return clamp((prefs().minZoom||20)/100,.01,1)
 }
-function zoomFloor(scene,rooms){
+// Fit around the actual wheel/pinch anchor, not the centre of the board.
+// Project a corner relative to the anchor as (offset + u*s)/(1-d*s/f).
+// Each viewport edge gives a bound on 1/s, including distant Z layers.
+function zoomFloor(scene,rooms,point){
  const fixed=editFloor()
- return prefs().autoZoomFloor?Math.min(fixed,overview(scene,rooms).s):fixed
+ if(!prefs().autoZoomFloor)return fixed
+ if(scene===undefined)scene=frameMembers()
+ if(!scene)return fixed
+ const v=b.view,{cam,points}=frameGeometry(scene,v)
+ const x=point?.x??cam.cx,y=point?.y??cam.cy
+ const dx=x-cam.cx,dy=y-cam.cy
+ const targets=(rooms||viewRooms()).filter(r=>x>r.left+8&&x<r.right-8&&y>r.top+8&&y<r.bottom-8)
+ // Near a control or the outer edge, keep a small positive zoom range.
+ if(!targets.length)targets.push({left:Math.min(0,x-8),right:Math.max(cam.cx*2,x+8),
+   top:Math.min(0,y-8),bottom:Math.max(cam.cy*2,y+8)})
+ let best=VIEW_EPS
+ for(const r of targets){
+   let inv=1/fixed
+   const L=r.left-cam.cx,R=r.right-cam.cx,T=r.top-cam.cy,B=r.bottom-cam.cy
+   for(const [a,b0,d] of points){
+     const u=a-dx/v.s,w=b0-dy/v.s,z=d/cam.focal
+     inv=Math.max(inv,(u+R*z)/(R-dx),(-u-L*z)/(dx-L),(w+B*z)/(B-dy),(-w-T*z)/(dy-T),z/.75)
+   }
+   best=Math.max(best,1/inv)
+ }
+ return best
 }
 function setViewScale(to,x,y,anchor,initial,minimum,job){
  const v=b.view
- const lower=typeof minimum==='number'?minimum:zoomFloor()
+ const lower=typeof minimum==='number'?minimum:zoomFloor(undefined,undefined,{x,y})
  v.s=clamp(to,Math.min(initial,lower),3)
  const dest=(job?burstCamera(v,job):cameraForView()).atDepth(x,y)
  translateView(v,v,anchor,dest)
@@ -562,6 +585,7 @@ function releaseFlatLayers(job){
  if(job.scalingWires){
    wires.style.removeProperty('transform')
    wires.classList.remove('scalingLinks')
+   adjustWireCaptions()
  }
 }
 function stopWheel(redraw=true){
@@ -591,7 +615,7 @@ function measureWheel(job){
    job.items=job.scene?.items||[]
    for(const row of job.items)row.el=elements.get(row.n.id)
    job.lines=relations()
-   job.minimum=zoomFloor(job.scene)
+   job.minimum=zoomFloor(job.scene,undefined,Number.isFinite(job.clientX)?{x:job.clientX-job.left,y:job.clientY-job.top}:null)
    job.project=job.plane
  }finally{layoutIndex=null}
  job.ready=true
@@ -656,8 +680,12 @@ function paintFlatZoom(job){
    if(!job.scalingWires)wires.classList.add('scalingLinks')
    job.scalingWires=true
    wires.style.transform=matrix
+   adjustWireCaptions(a.s,v.s)
  }else{
-   if(job.scalingWires)wires.style.removeProperty('transform')
+   if(job.scalingWires){
+     wires.style.removeProperty('transform')
+     adjustWireCaptions()
+   }
    renderLines(cam,job.lines)
  }
  // Re-anchor both layers in one frame on long zooms. Always re-render the
@@ -815,10 +843,10 @@ function limitSurface(row,v){
 }
 
 // A CSS perspective transform can put every card on its own composited
-// layer. For a distant face use the derivative at its centre only when the
-// maximum displacement is below 1/4 device pixel (1/2 physical pixel
-// for a small photo preview). Zoomed photos retain the full projection.
-function thumbnailMatrix({n,el,face,p,w,h}){
+// layer. Bound the affine error at every corner. A dense sheet in
+// either rendering mode uses a subpixel CSS tolerance for small, distant cards
+// in both motion and rest. Close-ups always keep perspective.
+function thumbnailMatrix({n,el,face,p,w,h},dense){
  if(flatCard(n)||p.edge||p.d>=face.focal*.9)return ''
  const s=p.s,f=face.focal
  const ay=Math.cos(face.tiltX),by=Math.sin(face.tiltX)
@@ -831,7 +859,8 @@ function thumbnailMatrix({n,el,face,p,w,h}){
  // True screen displacement is L(u,v)/(1-dz). Bound |L| by the
  // two diagonals, then |L/(1-dz)-L| by radius*span/(1-span).
  const radius=Math.max(Math.hypot(a*w+c*h,b*w+d*h),Math.hypot(a*w-c*h,b*w-d*h))*.5
- const tolerance=face.fastRims&&n.type!=='image'&&radius<110?.72:el._smallPhoto ? (el._thumbnail ? .5 : .45) : (el._thumbnail ? .25 : .18)
+ const compact=dense&&radius<82
+ const tolerance=compact?(el._thumbnail?.58:.5)*(devicePixelRatio||1):face.fastRims&&n.type!=='image'&&radius<110?.72:el._smallPhoto ? (el._thumbnail ? .5 : .45) : (el._thumbnail ? .25 : .18)
  if(radius*depthSpan*(devicePixelRatio||1)>tolerance*(1-depthSpan))return ''
  return 'translate(-50%,-50%) matrix('+[a,b,c,d,x,y].join(',')+')'
 }
@@ -841,7 +870,7 @@ function faceTransform(row,v,dense){
    el._thumbnail=false
    return 'translate(-50%,-50%) translate('+(p.x-face.cx)+'px,'+(p.y-face.cy)+'px) scale('+p.s+')'
  }
- const thumb=(dense||el._smallPhoto)&&thumbnailMatrix(row)
+ const thumb=(dense||el._smallPhoto)&&thumbnailMatrix(row,dense)
  el._thumbnail=!!thumb
  return thumb||'translate(-50%,-50%) perspective('+face.focal+'px) translate3d('+p.dx+'px,'+p.dy+'px,'+p.d+'px) rotateX('+face.tiltX+'rad) rotateY('+face.tiltY+'rad) scale('+v.s+')'
 }

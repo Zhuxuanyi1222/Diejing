@@ -6,9 +6,9 @@ function boardMenu(x,y){
  stopOrbit();changeMode('select')
  menuPosition=localPoint({clientX:x,clientY:y})
  menuCard='board';clickedMenu='';menu.className='float context'
- menu.innerHTML=`<div class="menuTitle">${ic('plane',18)}画布${btn('dismiss','close','关闭菜单')}</div>`+
- item('selectAll','selectAll','全选')+item('arrange','arr','一键整理','title="整理整张画布"')+item('fit','fit','全局预览')+divider+
- item('fromHere','plain','添加文本','data-type="plain"')+item('fromHere','image','导入图片','data-type="image"','accentAction')+item('fromHere','note','添加笔记','data-type="note"')+item('fromHere','goal','新建目标','data-type="goal"')+item('annotate','pen','自由批注')+divider+insertItems(true)
+ menu.innerHTML=`<div class="menuTitle">${ic('plane',18)}${uiText('画布')}${btn('dismiss','close',uiText('关闭菜单'))}</div>`+
+ item('selectAll','selectAll',uiText('全选'))+item('arrange','arr',uiText('一键整理'),`title="${uiText('整理整张画布')}"`)+item('fit','fit',uiText('全局预览'))+divider+
+ item('fromHere','plain',uiText('添加文本'),'data-type="plain"')+item('fromHere','image',uiText('导入图片'),'data-type="image"','accentAction')+item('fromHere','note',uiText('添加笔记'),'data-type="note"')+item('fromHere','goal',uiText('新建目标'),'data-type="goal"')+item('annotate','pen',uiText('自由批注'))+divider+insertItems(true)
  menu.hidden=false;positionMenu(x,y)
 }
 function resetFloat(){
@@ -93,41 +93,44 @@ function revealNew(n){
  if(!p)return
  if(!cornersInside(p.corners,editRoom()))focusOn(n)
 }
-const grip=`<span class="resizeGrip" title="拖动调整卡片尺寸，双击恢复" aria-label="调整卡片尺寸">${ic('resizeGrip',16)}</span>`
+let grip
+bindLanguage(()=>{grip=`<span class="resizeGrip" title="${uiText('拖动调整卡片尺寸，双击恢复')}" aria-label="${uiText('调整卡片尺寸')}">${ic('resizeGrip',16)}</span>`})
 function writable(k,v,hint,cls=''){
- return `<span class="write ${cls}" data-write="${k}" data-hint="${esc(hint)}" title="先选中卡片，再点击编辑">${esc(v)}</span>`
+ return `<span class="write ${cls}" data-write="${k}" data-hint="${esc(hint)}" title="${uiText('先选中卡片，再点击编辑')}">${esc(v)}</span>`
 }
 function rowHtml(p,i,n){
  const r=p.r,kind=r.kind
- const label=kind==='ref'?`<button class="followRef ellipsis" data-a="follow" data-id="${r.ref||n.id}">${esc(p.ref?surfaceTitle(p.ref):p.label)}</button>`:writable('label-'+i,r.label,n.type==='goal'?'输入必要条件':'输入清单项')
+ const label=kind==='ref'?`<button class="followRef ellipsis" data-a="follow" data-id="${r.ref||n.id}">${esc(p.ref?surfaceTitle(p.ref):p.label)}</button>`:writable('label-'+i,r.label,n.type==='goal'?uiText('输入必要条件'):uiText('输入清单项'))
  const content=`<div class="task ${p.complete?'finished':''}">${kind==='check'?checkbox(p.complete,`data-id="${n.id}" data-index="${i}"`):ic(kind==='ref'?'link':'target',17)}${label}${kind!=='check'?`<span class="badge">${esc(gapLabel(p))}</span>`:''}</div>`+
- (kind==='number'?`<div class="inlineNumber">${writable('now-'+i,fmt(r.now).replaceAll(',',''),'当前值')}<i>/</i>${writable('total-'+i,fmt(r.total).replaceAll(',',''),'目标值')}${writable('unit-'+i,r.unit,'单位')}</div>${fixedMeter(p,i)}`:'')
+ (kind==='number'?`<div class="inlineNumber">${writable('now-'+i,fmt(r.now).replaceAll(',',''),uiText('当前值'))}<i>/</i>${writable('total-'+i,fmt(r.total).replaceAll(',',''),uiText('目标值'))}${writable('unit-'+i,r.unit,uiText('单位'))}</div>${fixedMeter(p,i)}`:'')
  return conditionRow(p,i,n,content)
 }
 function cardBody(n,memo){
  if(n.type==='board')return boardFace(n)
- const t=n.type,title=writable('title',n.title,'未命名'+names[t])
+ const t=n.type,title=writable('title',n.title,uiText('未命名')+names[t])
  if(t==='group')return `<div class="caption"><i class="dragTag">${ic('sixDots',17)}</i>${ic('group',17)}${title}</div>`+grip
  if(t==='pen')return penBody(n)
- if(t==='plain')return `<div class="cardContent"><div class="inside"><i class="dragTag" aria-label="拖动卡片">${ic('sixDots',17)}</i>${showBody(n)}</div></div>`+grip
- let body=`<div class="ctitle"><i class="dragTag" title="拖动卡片" aria-label="拖动卡片">${ic('sixDots',18)}</i>${ic(t,18)}${title}</div>`
+ if(t==='plain')return `<div class="cardContent"><div class="inside"><i class="dragTag" aria-label="${uiText('拖动卡片')}">${ic('sixDots',17)}</i>${showBody(n)}</div></div>`+grip
+ let body=`<div class="ctitle"><i class="dragTag" title="${uiText('拖动卡片')}" aria-label="${uiText('拖动卡片')}">${ic('sixDots',18)}</i>${ic(t,18)}${title}</div>`
  if(t==='progress')body+=progressControl(n,-1,n.progress||0)
  if(n.cells)body+=dataBody(n)
  if(t==='module')body+=boxBody(n)
  if(t==='goal'||t==='list'){
    const m=metrics(b,n,memo)
-   body+=t==='goal'?donut(m)+goalControls(n,m):m.parts.length?`<div class="spread block"><span class="tiny">${m.count} / ${m.parts.length} 项已完成</span><b class="tiny">${ratioStr(m.value)}</b></div>`+progress(m):''
-   body+=`<div class="rows">${m.parts.map((p,i)=>rowHtml(p,i,n)).join('')}</div>`+
-   `<div class="miniActions">${action('newTask','plus',t==='goal'?'添加必要条件':'添加清单项','textbtn',`data-id="${n.id}"`)}${t==='goal'?conditionTools(n)+btn('details','tune','条件设置','iconbtn',`data-id="${n.id}"`):''}</div>`
+   body+=t==='goal'?donut(m):m.parts.length?`<div class="spread block"><span class="tiny">${m.count} / ${m.parts.length} ${uiText('项已完成')}</span><b class="tiny">${ratioStr(m.value)}</b></div>`+progress(m):''
+   // Preserve original row indices for edits, reordering, and extraction.
+   const rows=m.parts.map((p,i)=>hiddenMeterRow(p)?'':rowHtml(p,i,n)).join('')
+   if(rows||t==='list')body+=`<div class="rows">${rows}</div>`
+   if(t==='list')body+=`<div class="miniActions">${action('newTask','plus',uiText('添加清单项'),'textbtn',`data-id="${n.id}"`)}</div>`
  }
  if(t==='link'){
    const url=urlOf(n.url)
-   body+=`<div class="quickLink">${writable('url',n.url,'输入网址')}${url?`<a href="${esc(url)}" aria-label="打开链接" rel="noopener noreferrer">${ic('link',16)}</a>`:''}</div>`
+   body+=`<div class="quickLink">${writable('url',n.url,uiText('输入网址'))}${url?`<a href="${esc(url)}" aria-label="${uiText('打开链接')}" rel="noopener noreferrer">${ic('link',16)}</a>`:''}</div>`
  }
- if(t==='file')body+=action('download','export','下载文件','textbtn',`data-id="${n.id}"`)
+ if(t==='file')body+=action('download','export',uiText('下载文件'),'textbtn',`data-id="${n.id}"`)
  if(t==='note')body+=showBody(n)
  const pic=t==='image'&&imageHeld(n)?pausedPicture(n):t==='image'?`<img draggable="false" class="pic" decoding="async" alt="${esc(surfaceTitle(n))}">`:''
- if(t==='image'&&!prefs().imageNames)return `<div class="cardContent">${pic}</div><i class="dragTag imageDrag" aria-label="拖动卡片">${ic('sixDots',18)}</i>`+grip
+ if(t==='image'&&!prefs().imageNames)return `<div class="cardContent">${pic}</div><i class="dragTag imageDrag" aria-label="${uiText('拖动卡片')}">${ic('sixDots',18)}</i>`+grip
  return `<div class="cardContent">${pic}<div class="inside">${body}</div></div>`+grip
 }
 function inlineRow(n){
@@ -137,6 +140,7 @@ function inlineRow(n){
 }
 function endTyping(){if(editor)finishInline()}
 function editHere(n,slot,e){
+ if(spatialPreview())return
  if(!n||n.type==='pen'&&n.kind!=='text')return
  if(outlinesOnly())focusOn(n,1)
  if(n._lazy&&n.type!=='image'&&n.type!=='file'){openDetail(n,()=>editHere(n,slot));return}
@@ -156,7 +160,7 @@ function editHere(n,slot,e){
  editor={n,el,obj,key,slot,orig,card,numeric}
  el.setAttribute('contenteditable','plaintext-only')
  if(!el.isContentEditable)el.setAttribute('contenteditable','true')
- el.setAttribute('role','textbox');el.setAttribute('aria-label',({title:'卡片标题',text:'卡片正文',url:'网址',unit:'单位',now:'当前值',total:'目标值',label:n.type==='goal'?'必要条件':'清单项'})[key])
+ el.setAttribute('role','textbox');el.setAttribute('aria-label',({title:uiText('卡片标题'),text:uiText('卡片正文'),url:uiText('网址'),unit:uiText('单位'),now:uiText('当前值'),total:uiText('目标值'),label:n.type==='goal'?uiText('必要条件'):uiText('清单项')})[key])
  if(cell)el.setAttribute('aria-label',cellLabel(n,+idx,key))
  el.setAttribute('inputmode',numeric||chartVal?'decimal':key==='url'?'url':'text')
  el.spellcheck=false
@@ -240,7 +244,7 @@ function editHere(n,slot,e){
  el.onblur=()=>{if(editor?.el===el)finishInline()}
  layout()
 }
-function finishInline(revert=false){
+function finishInline(revert=false,projecting=false){
  if(!editor)return
  const {n,obj,el,key,orig,card}=editor
  editor=null;el.onblur=el.oninput=el.onkeydown=el.onpaste=null
@@ -254,7 +258,8 @@ function finishInline(revert=false){
  document.body.classList.remove('writing');$('#finishText').hidden=true
  card.classList.remove('typing');lastField=null;card.ariaLabel=card._faceTitle=surfaceTitle(n)
  const picked=$('#selection .picked .ellipsis');if(picked)picked.textContent=surfaceTitle(n)
- layout();save()
+ if(!projecting)layout()
+ save()
  // Let the pointer finish its click before refreshing linked content.
  const refresh=()=>{
    if(!ready||!b.items.includes(n))return
@@ -332,7 +337,7 @@ function growCard(g,p){
  const n=g.node,origin=g.plane,q=origin.local(p),el=elements.get(n.id)
  const w=snappedSide(origin.w,q.x-g.at.x,g.w,n.type==='pen'?36:n.cells||n.type==='goal'?220:144,g)
  const h=snappedSide(origin.h,q.y-g.at.y,g.h,n.type==='pen'?25:n.type==='image'?140:n.type==='goal'?108:62,g)
- const measure=w+' × '+h+(w===g.limit||h===g.limit?' · 上限':'')
+ const measure=w+' × '+h+(w===g.limit||h===g.limit?` ${uiText('· 上限')}`:'')
  if(el.dataset.measure!==measure)el.dataset.measure=measure
  if(w===g.w&&h===g.h)return
  if(!g.changed){

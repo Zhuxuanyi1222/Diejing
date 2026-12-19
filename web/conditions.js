@@ -34,22 +34,26 @@ function syncConditions(){
 }
 function addConditionCard(goal,card){
  const list=card.type==='list',number=card.type==='progress'
- // If this list was already referenced, move it into its existing slot.
- let r=list&&goal.rows.find(t=>t.kind==='ref'&&t.ref===card.id&&!t.cardId)
+ // Reuse an existing link when a meter or list is dropped into its goal.
+ // This preserves the original weight, order and line annotation.
+ let r=goal.rows.find(t=>t.kind==='ref'&&t.ref===card.id&&!t.cardId)
  if(!r){
    r=row(list?'ref':number?'number':'check',card.type==='plain'?card.text:card.title)
    r.weight=val(card.conditionWeight,1,100,1)
    if(list)r.ref=card.id
-   else if(number){
-     const sum=card.conditionTotal,now=card.conditionNow,percent=card.progress||0
-     r.total=sum>0?sum:100
-     r.unit=card.conditionUnit||''
-     const prior=sum>0?Math.min(100,now*100/sum):0
-     if(sum===0&&percent===0)r.total=0
-     r.now=Number.isFinite(now)&&Math.abs(prior-percent)<1e-8?now:+(r.total*percent/100).toPrecision(12)
-   }else r.done=!!card.conditionDone
+   else if(!number)r.done=!!card.conditionDone
    goal.rows.push(r)
  }
+ if(number){
+   const sum=card.conditionTotal,now=card.conditionNow,percent=card.progress||0
+   r.kind='number';r.ref='';r.label=card.title
+   r.total=sum>0?sum:meterSegments(card.segments)||100
+   r.unit=card.conditionUnit||''
+   const prior=sum>0?Math.min(100,now*100/sum):0
+   if(sum===0&&percent===0)r.total=0
+   r.now=Number.isFinite(now)&&Math.abs(prior-percent)<1e-8?now:+(r.total*percent/100).toPrecision(12)
+ }
+ if(number||list)adoptGoalLine(goal,card,r)
  card.parent=null
  card.conditionOf=goal.id
  r.cardId=card.id
@@ -69,7 +73,7 @@ function storeConditions(goal,items,remembered){
  changeMode('select');renderCards();pickCard(goal);save()
  const list=elements.get(goal.id)?.querySelector('.cardContent')
  if(list)list.scrollTop=list.scrollHeight
- toast('已加入 '+items.length+' 项必要条件')
+ toast(`${uiText('已加入')} `+items.length+` ${uiText('项必要条件')}`)
  return true
 }
 function goalDropAt(g,p){
@@ -125,6 +129,7 @@ function releaseCondition(goal,r){
  if(!card||card.conditionOf!==goal.id)return null
  writeCondition(card,r)
  card.conditionOf=null;card.parent=null
+ if(card.segments)snapMeter(card)
  if(card.title)nameNewCard(card,titlePool(b,card.id))
  conditionPosition(goal,card)
  return card
@@ -147,14 +152,22 @@ function extractCondition(goal,i,point){
  if(goal?.type!=='goal'||!goal.rows[i])return
  const r=goal.rows[i]
  // Unpacking a stored card or locating its current target adds no card.
- // A free-form row, however, needs space before the original row is removed.
+ // A free-form row needs space for its newly created card.
  const stored=r.cardId&&here(r.cardId)?.conditionOf===goal.id
  const ref=r.kind==='ref'&&here(r.ref)
+ // An already linked meter belongs on its original canvas or in its
+ // existing host. The editor's extract button is not an unlink command.
+ if(!stored&&ref?.type==='progress'&&(!point||ref.box||ref.conditionOf))return focusResult(ref.id)
  const existing=!stored&&ref&&!ref.box&&!ref.conditionOf?ref:null
  if(!stored&&!existing&&!canFitCards(b,1))return
  endTyping();remember()
  const card=conditionAsCard(goal,r)
- goal.rows.splice(i,1)
+ if(card.type==='progress'){
+   // Retain the same weighted slot and line metadata. Deleting a row or
+   // changing its type calls releaseCondition directly, without relinking.
+   r.kind='ref';r.ref=card.id;delete r.cardId
+   adoptGoalLine(goal,card,r)
+ }else goal.rows.splice(i,1)
  // An ordinary link can already own a position. Keep it when detaching by tap.
  if(card!==existing||point){
    if(point)card.parent=null
@@ -168,23 +181,20 @@ function extractCondition(goal,i,point){
  if(!point&&card===existing)focusOn(card)
  else revealNew(card)
  save();animateEntry(card)
- toast(existing===card?'已移除关联并定位原卡片':'已取出为独立卡片')
-}
-function conditionTools(n){
- if(n.type!=='goal')return ''
- return btn('chooseCondition','insert','从卡片添加必要条件','iconbtn chooseCondition',`data-id="${esc(n.id)}"`)
+ toast(card.type==='progress'?uiText('已取出，仍关联目标'):existing===card?uiText('已移除关联并定位原卡片'):uiText('已取出为独立卡片'))
 }
 function conditionMenu(n){
  const attrs=`data-id="${esc(n.id)}"`
- if(n.type==='goal')return item('chooseCondition','insert','从卡片添加',attrs)
+ if(n.type==='goal')return item('numericProgress','progress',uiText('添加数值条件'),attrs)+
+   item('newTask','plus',uiText('添加必要条件'),attrs)+item('chooseCondition','insert',uiText('从卡片添加'),attrs)
  if(!canPackCondition(n)||!b.items.some(goal=>conditionAccepts(goal,n)))return ''
- return item('chooseCondition','target','放入目标',attrs)
+ return item('chooseCondition','target',uiText('放入目标'),attrs)
 }
 function showConditionPicker(n,source){
  const picking=n.type==='goal'
  const targets=b.items.filter(c=>picking?conditionAccepts(n,c):conditionAccepts(c,n))
- if(!targets.length){toast(picking?'画布上还没有可加入的文字、待办或进度条卡片':'请先在画布上创建目标');return}
- const heading=picking?'选择必要条件':'放入目标'
+ if(!targets.length){toast(picking?uiText('画布上还没有可加入的文字、待办或进度条卡片'):uiText('请先在画布上创建目标'));return}
+ const heading=picking?uiText('选择必要条件'):uiText('放入目标')
  const html=targets.map(c=>item('packCondition',c.type,`<span class="ellipsis">${esc(titleOf(c))}</span>`,`data-id="${esc(picking?n.id:c.id)}" data-card="${esc(picking?c.id:n.id)}"`)).join('')
  showConditionMenu(n,heading,html,source)
 }
@@ -192,7 +202,7 @@ function showConditionMenu(n,heading,html,source){
  const anchor=source&&source.isConnected&&!menu.contains(source)?source:elements.get(n.id)
  const rect=anchor?.getBoundingClientRect()
  menu.hidden=false;menuCard=n.id;menu.className='float context'
- menu.innerHTML=`<div class="menuTitle"><b>${heading}</b>${btn('dismiss','close','关闭菜单')}</div>${html}`
+ menu.innerHTML=`<div class="menuTitle"><b>${heading}</b>${btn('dismiss','close',uiText('关闭菜单'))}</div>${html}`
  menu.scrollTop=0
  const left=rect?rect.left+12:(innerWidth-menu.offsetWidth)/2
  const top=rect?(rect.height>64?rect.top+25:rect.bottom+4):(innerHeight-menu.offsetHeight)/2
@@ -218,39 +228,72 @@ function reorderCondition(n,from,to){
 }
 function conditionEditorButtons(n,i){
  const attrs=`data-id="${esc(n.id)}" data-index="${i}"`
- const up=btn('moveCondition','conditionUp','上移第 '+(i+1)+' 项','iconbtn',attrs+` data-to="${i-1}"`+(i===0?' disabled':''))
- const down=btn('moveCondition','down','下移第 '+(i+1)+' 项','iconbtn',attrs+` data-to="${i+1}"`+(i===n.rows.length-1?' disabled':''))
- const extract=n.type==='goal'?action('extractCondition','unbox','取出为卡片','textbtn',attrs):''
+ const up=btn('moveCondition','conditionUp',(uiLocale==='en'?'Move up item '+(i+1):`${uiText('上移第')} `+(i+1)+` ${uiText('项')}`),'iconbtn',attrs+` data-to="${i-1}"`+(i===0?' disabled':''))
+ const down=btn('moveCondition','down',(uiLocale==='en'?'Move down item '+(i+1):`${uiText('下移第')} `+(i+1)+` ${uiText('项')}`),'iconbtn',attrs+` data-to="${i+1}"`+(i===n.rows.length-1?' disabled':''))
+ const stored=n.rows[i],outsideMeter=stored.kind==='ref'&&!stored.cardId&&here(stored.ref)?.type==='progress'
+ const extract=n.type==='goal'&&!outsideMeter?action('extractCondition','unbox',uiText('取出为卡片'),'textbtn',attrs):''
  return `<div class="conditionEditButtons">${n.rows.length>1?up+down:''}${extract}</div>`
 }
 function conditionRow(p,i,n,bodyHtml){
  const goal=n.type==='goal',attrs=`data-id="${esc(n.id)}" data-index="${i}"`
- const title=goal?'拖动排序或拖出为卡片，点按调整顺序':'拖动排序，点按调整顺序'
+ const title=goal?uiText('拖动排序或拖出为卡片，点按调整顺序'):uiText('拖动排序，点按调整顺序')
  // A one-task card remains checkable inside its goal. Its label still opens
  // the original list, so editing or adding another task keeps the same id.
  if(p.ref?.type==='list'&&p.r.cardId===p.ref.id&&p.ref.rows.length===1){
-   const list=p.ref,key=esc(list.id),label=list.title.trim()||list.rows[0].label.trim()||'待办事项'
-   bodyHtml=`<div class="task ${p.complete?'finished':''}">${checkbox(p.complete,`data-id="${key}" data-index="0"`)}<button class="followRef ellipsis" data-a="follow" data-id="${key}" title="打开待办事项">${esc(label)}</button></div>`
+   const list=p.ref,key=esc(list.id),label=list.title.trim()||list.rows[0].label.trim()||uiText('待办事项')
+   bodyHtml=`<div class="task ${p.complete?'finished':''}">${checkbox(p.complete,`data-id="${key}" data-index="0"`)}<button class="followRef ellipsis" data-a="follow" data-id="${key}" title="${uiText('打开待办事项')}">${esc(label)}</button></div>`
  }
  const handle=btn('conditionOrder','sixDots',title,'conditionHandle',attrs)
- const extract=goal?btn('extractCondition','unbox','取出第 '+(i+1)+' 项为卡片','conditionExtract',attrs):''
+ const extract=goal?btn('extractCondition','unbox',`${uiText('取出第')} `+(i+1)+` ${uiText('项为卡片')}`,'conditionExtract',attrs):''
  return `<div class="conditionTile${goal?' goalTile':''}" data-ordinal="${i}">${handle}<div class="conditionText">${bodyHtml}</div>${extract}</div>`
 }
+// Hidden progress links still own row indices. Use visible positions only
+// for gesture math and present the underlying ordinal to each model action.
+function conditionSlots(n){
+ return Array.from(elements.get(n.id)?.querySelectorAll('.conditionTile')||[],tile=>+tile.dataset.ordinal)
+}
 function orderMenu(n,i,el){
+ const slots=conditionSlots(n),at=slots.indexOf(i)
+ if(at<0)return
  const attrs=`data-id="${esc(n.id)}" data-index="${i}"`
  const move=(icon,s,to)=>item('moveCondition',icon,s,attrs+` data-to="${to}"`)
  let html=''
- if(i>1)html+=move('conditionUp','移到最上方',0)
- if(i>0)html+=move('conditionUp','向上移动',i-1)
- if(i<n.rows.length-1)html+=move('down','向下移动',i+1)
- if(i<n.rows.length-2)html+=move('down','移到最下方',n.rows.length-1)
- if(n.type==='goal')html+=item('extractCondition','unbox','取出为卡片',attrs)
- if(!html){toast('添加更多待办事项后可以调整顺序');return}
- showConditionMenu(n,'第 '+(i+1)+' 项',html,el)
+ if(at>1)html+=move('conditionUp',uiText('移到最上方'),slots[0])
+ if(at>0)html+=move('conditionUp',uiText('向上移动'),slots[at-1])
+ if(at<slots.length-1)html+=move('down',uiText('向下移动'),slots[at+1])
+ if(at<slots.length-2)html+=move('down',uiText('移到最下方'),slots[slots.length-1])
+ if(n.type==='goal')html+=item('extractCondition','unbox',uiText('取出为卡片'),attrs)
+ if(!html){toast(uiText('添加更多待办事项后可以调整顺序'));return}
+ showConditionMenu(n,(uiLocale==='en'?'Item '+(at+1):`${uiText('第')} `+(at+1)+` ${uiText('项')}`),html,el)
 }
 function conditionAction(act,d,el){
  const n=d.id&&here(d.id),i=+d.index
  switch(act){
+ case 'meterSteps':if(n?.type==='progress'&&!n.conditionOf)showMeterSteps(n,el);return true
+ case 'setMeterStep':{
+   const count=Number(d.steps)
+   if(n?.type!=='progress'||n.conditionOf||(count!==0&&!meterSegments(count))||meterSegments(n.segments)===count)return true
+   endTyping();remember()
+   if(count){n.segments=count;snapMeter(n)}
+   else delete n.segments
+   refreshCharts(n);renderCards();save();return true
+ }
+ case 'linkMeterGoal':if(n?.type==='progress'&&!n.conditionOf)showMeterGoals(n,el);return true
+ case 'toggleMeterGoal':{
+   const goal=here(d.goal)
+   if(n?.type!=='progress'||n.conditionOf||goal?.type!=='goal')return true
+   endTyping();remember()
+   toggleMeterGoal(goal,n)
+   renderCards();save();return true
+ }
+ case 'newMeterGoal':{
+   if(n?.type!=='progress'||n.conditionOf||!canFitCards(b,1))return true
+   endTyping();remember()
+   const goal=spawn('goal',null,{title:n.title})
+   toggleMeterGoal(goal,n)
+   renderCards();revealNew(goal);pickCard(goal);editHere(goal,'title');save()
+   return true
+ }
  case 'chooseCondition':if(n)showConditionPicker(n,el);return true
  case 'packCondition':if(n)storeConditions(n,[here(d.card)],false);return true
  case 'conditionOrder':if(n?.rows[i])orderMenu(n,i,el);return true
@@ -297,14 +340,15 @@ function setupConditions(){
        const center=plane.local(localPoint({clientX:(rect.left+rect.right)/2,clientY:(rect.top+rect.bottom)/2}))
        if(y>center.y)target++
      }
-     g.to=clamp(target,0,g.n.rows.length-1)
+     g.rank=clamp(target,0,g.slots.length-1)
+     g.to=g.slots[g.rank]
      if(g.to!==g.from){
        g.marker=card.querySelector(`[data-ordinal="${g.to}"]`)
        g.marker?.classList.add(g.to<g.from?'putBefore':'putAfter')
      }
    }
    g.ghost.classList.toggle('conditionLift',g.out)
-   g.ghost.querySelector('small').textContent=g.out?'松开取出':'第 '+(g.to+1)+' 项'
+   g.ghost.querySelector('small').textContent=g.out?uiText('松开取出'):(uiLocale==='en'?'Item '+(g.rank+1):`${uiText('第')} `+(g.rank+1)+` ${uiText('项')}`)
    g.ghost.style.left=clamp(g.clientX-22,6,Math.max(6,innerWidth-g.ghost.offsetWidth-6))+'px'
    g.ghost.style.top=clamp(g.clientY-54,6,Math.max(6,innerHeight-g.ghost.offsetHeight-6))+'px'
  }
@@ -314,7 +358,7 @@ function setupConditions(){
    const n=here(handle.dataset.id),from=+handle.dataset.index
    if(!n?.rows[from]||!selected.has(n.id))return
    e.stopPropagation();stopOrbit();cancelHold()
-   drag={n,from,to:from,entry:n.rows[from],startX:e.clientX,startY:e.clientY,clientX:e.clientX,clientY:e.clientY,
+   drag={n,from,to:from,slots:conditionSlots(n),entry:n.rows[from],startX:e.clientX,startY:e.clientY,clientX:e.clientX,clientY:e.clientY,
      id:e.pointerId,handle,card:elements.get(n.id),scroll:handle.closest('.cardContent'),source:handle.closest('.conditionTile')}
  }
  function move(e){
@@ -324,7 +368,7 @@ function setupConditions(){
    if(!g.ghost){
      if(Math.hypot(g.clientX-g.startX,g.clientY-g.startY)<6)return
      try{stage.setPointerCapture(g.id)}catch{}
-     const label=metrics(b,g.n).parts[g.from]?.label||'第 '+(g.from+1)+' 项'
+     const label=metrics(b,g.n).parts[g.from]?.label||(uiLocale==='en'?'Item '+(g.from+1):`${uiText('第')} `+(g.from+1)+` ${uiText('项')}`)
      const ghost=g.ghost=document.createElement('div')
      ghost.className='conditionGhost'
      ghost.innerHTML=`${ic('sixDots',16)}<span class="ellipsis">${esc(label)}</span><small></small>`
@@ -377,8 +421,10 @@ function setupConditions(){
    const target=e.target.closest?.('.conditionHandle')
    if(!target||!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return
    e.preventDefault();e.stopPropagation()
-   const n=here(target.dataset.id),i=+target.dataset.index,j=i+(e.key==='ArrowUp'?-1:1)
-   if(!n?.rows[j])return
+   const n=here(target.dataset.id),i=+target.dataset.index
+   if(!n?.rows[i])return
+   const slots=conditionSlots(n),at=slots.indexOf(i),j=slots[at+(e.key==='ArrowUp'?-1:1)]
+   if(at<0||j===undefined)return
    reorderCondition(n,i,j)
    elements.get(n.id)?.querySelector(`.conditionHandle[data-index="${j}"]`)?.focus({preventScroll:true})
  },true)

@@ -4,13 +4,13 @@
 function memoBadge(n){
  if(!n.memo?.trim())return ''
  const line=n.memo.trim().replace(/\s+/g,' ').slice(0,170)
- return `<button class="memoBadge" data-a="memo" data-id="${esc(n.id)}" aria-label="查看备注，${esc(line)}" title="${esc(n.memo.slice(0,512))}">${ic('memo',16)}<span class="ellipsis">${esc(line)}</span></button>`
+ return `<button class="memoBadge" data-a="memo" data-id="${esc(n.id)}" aria-label="${uiText('查看备注，')}${esc(line)}" title="${esc(n.memo.slice(0,512))}">${ic('memo',16)}<span class="ellipsis">${esc(line)}</span></button>`
 }
 // Both menus use the same control, so a whole slider drag is one undo step.
 function layerControl(n){
  const layer=rootLayer(inkHost(n)||n)
  const z=Number((layer.z+(layer.shift||0)).toFixed(2)),limit=Math.max(5,Math.ceil(Math.abs(z)))
- const title=layer.type==='group'?'分组层级':layer!==n?'所属卡片层级':'3D 层级'
+ const title=layer.type==='group'?uiText('分组层级'):layer!==n?uiText('所属卡片层级'):uiText('3D 层级')
  return `<div class="styleDepth"><label for="layerSlide">${title}</label><input type="range" id="layerSlide" min="-${limit}" max="${limit}" step="0.1" value="${z}"><output for="layerSlide">${z}</output></div>`
 }
 function wireLayerControl(n){
@@ -48,12 +48,12 @@ function openStyleMenu(n){
  }
  const layerBar=layerControl(n)
  menu.hidden=false;menuCard=n.id;clickedMenu='';menu.className='float context styleMenu'
- menu.innerHTML=`<div class="menuTitle"><span>样式与层级</span>${btn('dismiss','close','关闭菜单')}</div>`+
+ menu.innerHTML=`<div class="menuTitle"><span>${uiText('样式与层级')}</span>${btn('dismiss','close',uiText('关闭菜单'))}</div>`+
    `<div class="styleForm">${layerBar}${font?typeSelect(n,true):''}`+
-   (title||body?`<div class="cardPigments">${title?color('titleColor','标题颜色'):''}${body?color('textColor',t==='pen'&&n.kind!=='text'?'笔迹颜色':'正文颜色'):''}</div>`:'')+
-   `</div>`+ (text?item('clearStyle','reset','跟随全局样式',attrs):'')+
-   (n.size?item('autoSize','fit','恢复自适应尺寸',attrs):'')+
-   (group?item('freeGroup','unbox','移出分组',attrs):'')
+   (title||body?`<div class="cardPigments">${title?color('titleColor',uiText('标题颜色')):''}${body?color('textColor',t==='pen'&&n.kind!=='text'?uiText('笔迹颜色'):uiText('正文颜色')):''}</div>`:'')+
+   `</div>`+ (text?item('clearStyle','reset',uiText('跟随全局样式'),attrs):'')+
+   (n.size?item('autoSize','fit',uiText('恢复自适应尺寸'),attrs):'')+
+   (group?item('freeGroup','unbox',uiText('移出分组'),attrs):'')
  wireLayerControl(n)
  const form=menu.querySelector('.styleForm')
  form.addEventListener('click',e=>e.stopPropagation())
@@ -75,11 +75,11 @@ function openStyleMenu(n){
  positionMenu(rect.left+20,rect.top+20)
 }
 function confirmReset(title,body,go,all=false){
- const extra=all?'<label class="resetAck"><input type="checkbox" required>我确认要重置所有设置</label>':''
+ const extra=all?`<label class="resetAck"><input type="checkbox" required>${uiText('我确认要重置所有设置')}</label>`:''
  showModal(title,'<p>'+body+'</p>'+extra,()=>{
    if(all&&!modal.querySelector('.resetAck input')?.checked)return false
    go()
- },all?'重置所有设置':'确认重置',true)
+ },all?uiText('重置所有设置'):uiText('确认重置'),true)
  if(all){
    const ack=modal.querySelector('.resetAck input'),submit=modal.querySelector('[type=submit]')
    submit.disabled=true
@@ -91,7 +91,7 @@ function resetPreferences(){
  endFit();manualFitFloor=null
  stopOrbit();stopFly();endTyping()
  resetPhotoBatch()
- data.prefs={}
+ data.prefs={language:'zh-CN'}
  for(const board of data.boards){
    const view=board.view
    if(view.cz&&view.gap)view.cz*=165/view.gap
@@ -101,12 +101,12 @@ function resetPreferences(){
  brush='pen';settingPage='look'
  applyPrefs()
  render();placeFloat();save()
- toast('所有设置已重置，画布内容已保留')
+ toast(uiText('所有设置已重置，画布内容已保留'))
 }
 function appearanceAction(act,d){
  if(handleProtection(act,d))return true
  if(act==='resetAll'){
-   confirmReset('重置所有设置？','将恢复外观、字体、任务栏、操作偏好和所有画布的显示设置。保留卡片、备注、关系线、自定义卡片样式和导入的字体。',resetPreferences,true)
+   confirmReset(uiText('重置所有设置？'),uiText('将恢复外观、字体、任务栏、操作偏好和所有画布的显示设置。保留卡片、备注、关系线、自定义卡片样式和导入的字体。'),resetPreferences,true)
    return true
  }
  if(act==='finishText'){finishInline();return true}
@@ -121,7 +121,7 @@ function appearanceAction(act,d){
    else{delete n.face;delete n.titleColor;delete n.textColor}
    renderCards();save()
  }
- if(act==='clearStyle')confirmReset('恢复全局样式？','将清除这张卡片自定义的字体和文字颜色。',apply)
+ if(act==='clearStyle')confirmReset(uiText('恢复全局样式？'),uiText('将清除这张卡片自定义的字体和文字颜色。'),apply)
  else apply()
  return true
 }
@@ -137,7 +137,7 @@ function focusResult(id){
 }
 function initInputTools(){
  const button=$('#finishText')
- button.innerHTML=ic('check',17)+'完成'
+ button.innerHTML=ic('check',17)+uiText('完成')
  button.addEventListener('pointerdown',e=>{
    e.preventDefault();e.stopPropagation()
  })
@@ -192,8 +192,11 @@ function panelBounds(){
  return {kind:drawer.dataset.kind,page:drawer.dataset.page,
    width:drawer.offsetWidth,height:drawer.offsetHeight,left:drawer.offsetLeft,top:drawer.offsetTop}
 }
+function busyCanvas(){
+ return !!b&&(b.items.length>=48||b.edges.length>=96||!!photoGuard?.batch||motionActive())
+}
 function panelMotionEnabled(){
- return motionAllowed()&&typeof drawer.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ return !busyCanvas()&&motionAllowed()&&typeof drawer.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 function stopPanelMotion(){
  if(panelMotion){
@@ -259,16 +262,64 @@ let zoomText=null,uiPriorityUntil=0
 function publishZoom(scale){
  if(fitted&&!sameFit())endFit()
  if(!zoomText?.isConnected)zoomText=$('#percent').firstChild
- const text=scale<.01?'<1%':scale<CARD_CONTENT_ZOOM&&Math.round(scale*100)===5?'<5%':Math.round(scale*100)+'%'
+ const rounded=Math.round(scale*100)+'%'
+ const text=scale<.01?'<1%':scale<CARD_CONTENT_ZOOM&&rounded===CARD_CONTENT_LABEL?'<'+rounded:rounded
  if(zoomText&&zoomText.nodeValue!==text)zoomText.nodeValue=text
 }
 function interfaceInput(e){
  return e.target?.closest?.('header,#uiPlane,#drawer,#menu,#modal,#layoutInfo,#finishText,.memoStrip')
 }
-function prioritizeControls(e){
- if(interfaceInput(e))uiPriorityUntil=performance.now()+96
+// Always reserve an actual paint for control input. An elapsed timer alone
+// can expire before the next frame on a busy WebView.
+let panelPaint=0
+function prioritizePanel(){
+ if(!busyCanvas())return
+ uiPriorityUntil=performance.now()+120
+ if(panelPaint)cancelAnimationFrame(panelPaint)
+ panelPaint=requestAnimationFrame(()=>{
+   panelPaint=requestAnimationFrame(()=>{panelPaint=0})
+ })
 }
-for(const type of ['pointerdown','keydown','wheel','input'])document.addEventListener(type,prioritizeControls,{capture:true,passive:true})
+function panelPriority(){return !!panelPaint||performance.now()<uiPriorityUntil}
+function prioritizeControls(e){
+ const el=interfaceInput(e)
+ if(!el)return
+ if(el.matches('header,#drawer,#menu,#modal,#layoutInfo')&&busyCanvas())prioritizePanel()
+ else uiPriorityUntil=performance.now()+96
+}
+for(const type of ['pointerdown','keydown','wheel','input','click'])document.addEventListener(type,prioritizeControls,{capture:true,passive:true})
 function controlsBusy(){
- return performance.now()<uiPriorityUntil||navigator.scheduling?.isInputPending?.()
+ return panelPriority()||navigator.scheduling?.isInputPending?.()
+}
+
+// Bound the first paint of large search and overview lists. Scroll to
+// append in place, with a button for keyboard and screen reader users.
+let panelPage=null
+function panelEntries(items,size,render){
+ panelPage=items.length>size?{items,size,render,offset:size}:null
+ return items.slice(0,size).map(render).join('')+
+   (panelPage?`<button type="button" class="textbtn full" data-a="moreEntries">${uiText('显示更多')}</button>`:'')
+}
+function appendEntries(button){
+ const page=panelPage
+ if(!page||!button||!drawer.contains(button))return
+ const {items,offset,size,render}=page
+ button.insertAdjacentHTML('beforebegin',items.slice(offset,offset+size).map(render).join(''))
+ page.offset+=size
+ if(page.offset>=items.length){panelPage=null;button.remove()}
+}
+document.addEventListener('scroll',e=>{
+ const body=e.target
+ if(panelPage&&body.id==='panelBody'&&body.scrollTop+body.clientHeight>=body.scrollHeight-120)
+   appendEntries(body.querySelector('[data-a=moreEntries]'))
+},true)
+function switchSettingsPage(page){
+ if(panel!=='preferences'||page===settingPage)return
+ const before=panelBounds()
+ stopPanelMotion()
+ settingPage=page
+ for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==page
+ for(const el of drawer.querySelectorAll('[data-a=prefTab]'))el.setAttribute('aria-pressed',String(el.dataset.page===page))
+ drawer.querySelector('#panelBody').scrollTop=0
+ placeFloat();animatePanelWindow(before)
 }

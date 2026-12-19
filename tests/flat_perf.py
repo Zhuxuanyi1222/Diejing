@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,wait,sync_playwright
 import sys
 def run(pw,m):
@@ -42,10 +41,10 @@ def run(pw,m):
  }""")
  assert all(r[1:5]==['0px','none','none','none'] for r in flags if r[0]=='#stage .card'),flags
  assert all(r[1]!='0px' for r in flags if r[0] in ('#toolbar','#zoomtools','#drawer','.documentPill')),flags
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/fastpanel.png',scale='css')
+ if m and 'android' in sys.argv[1]:p.screenshot(path='qa104p27/fastpanel.png',scale='css')
  p.locator('#drawer #panelFoot [data-a=close]').click()
  p.wait_for_timeout(250)
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/fast.png',scale='css')
+ if m and 'android' in sys.argv[1]:p.screenshot(path='qa104p27/fast.png',scale='css')
  assert ev("!toolbar.hidden&&!$('#flip').hidden")
  assert ev('flushSave()')
  p.reload();wait(p,"ready&&prefs().performance2D&&b.items.length===1")

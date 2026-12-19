@@ -140,7 +140,7 @@ function rememberSheetPictures(index){
    const hit=payloadCache.get(n),ref=n._lazy||hit?.ref
    if(!ref||!written.has(ref.key))continue
    const key=previewKey(b.id,ref.key)
-   // A sheet visited solely below 5% never claimed its cached pixels.
+   // A sheet visited solely below the content threshold never claimed its cached pixels.
    if(!hit&&!photoSamples.has(n))continue
    discardRecent(key)
    const small=photoSamples.get(n)

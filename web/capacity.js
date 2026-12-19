@@ -14,12 +14,12 @@ function canFitCards(board,extra=1){
  if(extra<=0)return true
  const used=countCards(board),limit=capValue(prefs().cardCapacity)
  if(used+extra<=limit)return true
- toast('「'+Array.from(board.title||'画布').slice(0,18).join('')+'」上限 '+limit+' 张，还可添加 '+Math.max(0,limit-used)+' 张。可在设置 → 画布调整。')
+ toast('「'+Array.from(board.title||uiText('画布')).slice(0,18).join('')+`${uiText('」上限')} `+limit+` ${uiText('张，还可添加')} `+Math.max(0,limit-used)+` ${uiText('张。可在设置 → 画布调整。')}`)
  return false
 }
 function capLabel(){
  const limit=capValue(prefs().cardCapacity),used=countCards(b)
- return '当前画布 '+used+' / '+limit+' 张。'+(used>limit?'已超出 '+(used-limit)+' 张，原有内容已保留。':used===limit?'已达上限，可移出卡片或调高上限。':'还可添加 '+(limit-used)+' 张。')
+ return `${uiText('当前画布')} `+used+' / '+limit+` ${uiText('张。')}`+(used>limit?`${uiText('已超出')} `+(used-limit)+` ${uiText('张，原有内容已保留。')}`:used===limit?uiText('已达上限，可移出卡片或调高上限。'):`${uiText('还可添加')} `+(limit-used)+` ${uiText('张。')}`)
 }
 // Imported originals are stored one by one. Only immutable references enter
 // the undo snapshot. If a batch is interrupted, tidyParts reclaims orphaned
@@ -28,9 +28,9 @@ async function stageImportedImage(n,owner){
  if(!n.data||forceLocal)return
  const hit=splitPart(n)
  if(!hit)return
- if(owner!==b||switching)throw Error('画布已切换')
+ if(owner!==b||switching)throw Error(uiText('画布已切换'))
  await putBatch([[bodyKey(owner.id,hit.ref.key),hit.blob]])
- if(owner!==b)throw Error('画布已切换')
+ if(owner!==b)throw Error(uiText('画布已切换'))
  written.add(hit.ref.key)
  n._lazy=hit.ref;n.data=''
  payloadCache.delete(n)
@@ -134,12 +134,12 @@ function syncPhotoGuard(){
  refreshPhotoStatus(g)
 }
 function photoSummary(g){
- if(!g?.total)return '当前画布暂无图片。'
- if(g.batch&&outlinesOnly())return '已暂停载入，放大到 5% 后继续。'
- if(g.batch)return '正在载入 '+g.batch.done+' / '+g.batch.total+' 张图片'
- const state=['当前画布共 '+g.total+' 张图片']
- if(g.left)state.push(g.left+' 张已暂停')
- if(g.blocked.size)state.push(g.blocked.size+' 张占位')
+ if(!g?.total)return uiText('当前画布暂无图片。')
+ if(g.batch&&outlinesOnly())return `${uiText('已暂停载入，放大到')} ${CARD_CONTENT_LABEL} ${uiText('后继续。')}`
+ if(g.batch)return `${uiText('正在载入')} `+g.batch.done+' / '+g.batch.total+` ${uiText('张图片')}`
+ const state=[`${uiText('当前画布共')} `+g.total+` ${uiText('张图片')}`]
+ if(g.left)state.push(g.left+` ${uiText('张已暂停')}`)
+ if(g.blocked.size)state.push(g.blocked.size+` ${uiText('张占位')}`)
  return g.result||state.join('，')+'。'
 }
 function refreshPhotoStatus(g){
@@ -147,9 +147,9 @@ function refreshPhotoStatus(g){
  if(chip){
    const pending=g.left+g.blocked.size
    setUiHidden(chip,!pending&&!g.batch)
-   const text=g.batch&&outlinesOnly()?'放大到 5% 继续载入':g.batch?'载入中 '+g.batch.done+' / '+g.batch.total:g.left?'已暂停 '+g.left+' 张图片':g.blocked.size+' 张图片占位'
+   const text=g.batch&&outlinesOnly()?`${uiText('放大到')} ${CARD_CONTENT_LABEL} ${uiText('继续载入')}`:g.batch?`${uiText('载入中')} `+g.batch.done+' / '+g.batch.total:g.left?`${uiText('已暂停')} `+g.left+` ${uiText('张图片')}`:g.blocked.size+` ${uiText('张图片占位')}`
    if(chip.lastElementChild.textContent!==text)chip.lastElementChild.textContent=text
-   chip.setAttribute('aria-label',text+'，查看图片加载设置')
+   chip.setAttribute('aria-label',text+uiText('，查看图片加载设置'))
  }
  if(status)status.textContent=photoSummary(g)
 }
@@ -157,34 +157,34 @@ function pausedPicture(n,kind='pic'){
  const h=Math.max(48,(n._frame?.h||200)-16-(prefs().imageNames?52:0))
  const style=kind==='pic'&&!n.size?'style="height:'+Math.min(h,6000)+'px"':''
  if(overflowPhoto(n)){
-   const hint='仅显示本画布的前 20 张图片，原图已保留'
+   const hint=uiText('仅显示本画布的前 20 张图片，原图已保留')
    if(kind==='boxThumb')return '<span class="boxThumb holdThumb overflowPhoto" aria-label="'+hint+'">'+ic('image',16)+'</span>'
-   return '<div class="photoHold overflowPhoto '+kind+'" '+style+' title="'+hint+'">'+ic('image',22)+'<span>图片占位</span></div>'
+   return '<div class="photoHold overflowPhoto '+kind+'" '+style+' title="'+hint+'">'+ic('image',22)+`<span>${uiText('图片占位')}</span></div>`
  }
- if(kind==='boxThumb')return '<span class="boxThumb holdThumb" aria-label="图片已暂停">'+ic('image',16)+'</span>'
- return `<div class="photoHold ${kind}" ${style}>${ic('image',22)}<button type="button" data-a="showOriginal" data-id="${esc(n.id)}" title="载入这张图片的原图">载入原图</button></div>`
+ if(kind==='boxThumb')return `<span class="boxThumb holdThumb" aria-label="${uiText('图片已暂停')}">`+ic('image',16)+'</span>'
+ return `<div class="photoHold ${kind}" ${style}>${ic('image',22)}<button type="button" data-a="showOriginal" data-id="${esc(n.id)}" title="${uiText('载入这张图片的原图')}">${uiText('载入原图')}</button></div>`
 }
 function photoSettings(toggle){
  const g=photoGuard
  const button=(key,name,disabled=false)=>`<button type="button" class="settingAction" data-a="${key}" ${disabled?'disabled':''}>${name}</button>`
- const tip=prefs().imagePlaceholders?'按导入顺序显示前 20 张，其余显示占位框。启动时载入全部图片或手动一键载入会临时跳过此限制。':'按需显示原图，不限制显示张数。开启后，第 21 张起显示占位框。'
- return `<div class="photoControls"><h3>图片加载</h3>
- ${toggle('loadPhotosOnStartup','启动时载入所有图片',prefs().loadPhotosOnStartup)}
- <p class="tiny spatialHelp">下次启动时，自动载入当前画布的所有图片，包括视野外和收纳中的图片。关闭后按需载入。缩放低于 5% 时暂停载入。</p>
- ${toggle('imagePlaceholders','图像占位',prefs().imagePlaceholders)}
+ const tip=prefs().imagePlaceholders?uiText('按导入顺序显示前 20 张，其余显示占位框。启动时载入全部图片或手动一键载入会临时跳过此限制。'):uiText('按需显示原图，不限制显示张数。开启后，第 21 张起显示占位框。')
+ return `<div class="photoControls"><h3>${uiText('图片加载')}</h3>
+ ${toggle('loadPhotosOnStartup',uiText('启动时载入所有图片'),prefs().loadPhotosOnStartup)}
+ <p class="tiny spatialHelp">${uiText('下次启动时，自动载入当前画布的所有图片，包括视野外和收纳中的图片。关闭后按需载入。缩放低于')} ${CARD_CONTENT_LABEL} ${uiText('时暂停载入。')}</p>
+ ${toggle('imagePlaceholders',uiText('图像占位'),prefs().imagePlaceholders)}
  <p class="tiny spatialHelp">${tip}</p>
  <p id="photoProgress" class="tiny" role="status">${photoSummary(g)}</p>
  <div class="settingsGrid">
- ${button('loadAllPhotos',g?.batch?'正在载入…':'一键载入所有图片',!g?.total||!!g.batch)}
- ${g&&g.total>g.left+g.blocked.size?button('pausePhotos','暂停全部图片'):''}
- ${g?.left?button('morePhotos','载入 '+Math.min(6,g.left)+' 张原图'):''}
- ${g?.left?button('exportOne','导出画布备份'):''}</div>
- ${g?.total?'<p class="tiny">一键载入会临时取消本画布的图片占位和暂停状态。</p>':''}</div>`
+ ${button('loadAllPhotos',g?.batch?uiText('正在载入…'):uiText('一键载入所有图片'),!g?.total||!!g.batch)}
+ ${g&&g.total>g.left+g.blocked.size?button('pausePhotos',uiText('暂停全部图片')):''}
+ ${g?.left?button('morePhotos',`${uiText('载入')} `+Math.min(6,g.left)+` ${uiText('张原图')}`):''}
+ ${g?.left?button('exportOne',uiText('导出画布备份')):''}</div>
+ ${g?.total?`<p class="tiny">${uiText('一键载入会临时取消本画布的图片占位和暂停状态。')}</p>`:''}</div>`
 }
 function capacitySettings(toggle){
- return `<label class="stepBlock"><span>每张画布卡片上限</span><span class="stepField"><input id="cardCapacity" type="number" inputmode="numeric" min="1" max="10000" step="1" aria-label="每张画布卡片上限" value="${prefs().cardCapacity}">张</span></label>
+ return `<label class="stepBlock"><span>${uiText('每张画布卡片上限')}</span><span class="stepField"><input id="cardCapacity" type="number" inputmode="numeric" min="1" max="10000" step="1" aria-label="${uiText('每张画布卡片上限')}" value="${prefs().cardCapacity}">${uiText('张')}</span></label>
  <p class="tiny" id="capacityStatus" role="status">${capLabel()}</p>
- <p class="tiny">每张画布独立计数，默认 150 张。图片、收纳内容和 Board 计入上限，分组框和批注不计。</p>${photoSettings(toggle)}`
+ <p class="tiny">${uiText('每张画布独立计数，默认 150 张。图片、收纳内容和 Board 计入上限，分组框和批注不计。')}</p>${photoSettings(toggle)}`
 }
 // Claim the originals before the initial render, so the ordinary viewport
 // queue cannot start a second load. A recovery or manual pause takes priority.
@@ -223,7 +223,7 @@ async function runPhotoBatch(g,batch){
  try{
    for(const item of list){
      // Give input, the overview and board navigation priority over decoding.
-     while(current()&&(outlinesOnly()||atlas||switching||flight||gesture?.moved||flatContact(gesture)||zoomBurst||sphereMoving)){
+     while(current()&&(outlinesOnly()||atlas||switching||flight||gesture?.moved||flatContact(gesture)||zoomBurst||sphereMoving||panelPriority())){
        if(outlinesOnly())await waitForZoom()
        else await frame()
      }
@@ -233,13 +233,16 @@ async function runPhotoBatch(g,batch){
      try{
        if(n?.type!=='image'||imageHeld(n)){batch.skipped++;continue}
        const ok=await materialize(n,owner)
-       while(current()&&outlinesOnly())await waitForZoom()
+       while(current()&&(outlinesOnly()||panelPriority())){
+         if(outlinesOnly())await waitForZoom()
+         else await frame()
+       }
        if(!current()){
          if(owner===b&&imageHeld(n))releaseSavedPhoto(n)
          return
        }
        if(currentScene().index.get(id)!==n){batch.skipped++;continue}
-       if(!ok||!n.data)throw Error('无法读取图片')
+       if(!ok||!n.data)throw Error(uiText('无法读取图片'))
        batch.remaining.delete(id)
        const el=elements.get(n.box||id)
        if(!n.box&&el&&!el.hidden&&positions.has(id)&&!atlas){
@@ -283,11 +286,14 @@ async function runPhotoBatch(g,batch){
    if(current()){
      g.batch=null
      const count=batch.done-batch.failed-batch.skipped
-     g.result=batch.failed?'已载入 '+count+' 张，'+batch.failed+' 张载入失败，可重试。':'已载入 '+count+' 张图片。'
+     g.result=batch.failed?`${uiText('已载入')} `+count+` ${uiText('张，')}`+batch.failed+` ${uiText('张载入失败，可重试。')}`:`${uiText('已载入')} `+count+` ${uiText('张图片。')}`
      if(!atlas&&!switching)requestLayout()
      refreshPhotoStatus(g)
-     if(panel==='preferences')renderPanel(true)
-     else if(!switching&&(!batch.startup||batch.failed))toast(g.result)
+     // A late batch completion must not replace a focused settings page.
+     if(panel==='preferences'){
+       const button=drawer.querySelector('[data-a=loadAllPhotos]')
+       if(button){button.disabled=!g.total;button.textContent=uiText('一键载入所有图片')}
+     }else if(!switching&&(!batch.startup||batch.failed))toast(g.result)
    }
  }
 }

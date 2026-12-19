@@ -27,7 +27,7 @@ function workspace() {
     download(blob, name) { context.output = { blob, name } },
     toast() {}
   })
-  for (const file of ['model.js', 'cards.js', 'conditions.js', 'features.js']) {
+  for (const file of ['locale.js', 'model.js', 'cards.js', 'conditions.js', 'features.js']) {
     vm.runInContext(source(file), context, { filename: file })
   }
   // app.js also boots the DOM. Run just the export entry point and escaping
@@ -238,4 +238,120 @@ test('import rejects duplicate ids, unsupported formats, oversized tables and go
   items.pop()
   items[0].rows.push({ ...app.row('ref'), ref: b.id })
   assert.throws(() => app.imported(payload))
+})
+
+function extractionWorkspace() {
+  const app = workspace()
+  Object.assign(app,{
+    undo:[], saves:0, endTyping(){}, changeMode(){}, renderCards(){}, pickCard(){},
+    snapCard(){}, separateCards(){}, revealNew(){}, animateEntry(){}, nameNewCard(){}, titlePool(){},
+    remember(){app.undo.push(structuredClone(app.b))},
+    save(){app.saves++}, canFitCards:()=>false,
+    conditionPosition(owner,card,point){if(point)Object.assign(card,point)}
+  })
+  return app
+}
+
+test('extracting a packed meter by button and drag reuses the linked weighted slot, even at capacity', async () => {
+  const app=extractionWorkspace()
+  const a=app.add('goal'), b=app.add('goal'), meter=app.add('progress',{title:'x',progress:200/3,segments:3})
+  app.b.edges.push({a:meter.id,b:a.id,line:{direction:'forward',caption:'x-label'}})
+  app.toggleMeterGoal(b,meter)
+  app.addConditionCard(a,meter)
+  const slot=a.rows[0]
+  slot.weight=4
+  assert.equal(app.b.edges.length,0)
+  assert.equal(slot.line.caption,'x-label')
+  assert.equal(slot.line.direction,'reverse')
+  assert.equal(app.hiddenMeterRow(app.metrics(app.b,a).parts[0]),false)
+  app.conditionAction('extractCondition',{id:a.id,index:'0'})
+  assert.equal(app.saves,1)
+  assert.equal(app.undo[0].items[0].rows[0].cardId,meter.id)
+  assert.equal(app.undo[0].items[2].conditionOf,a.id)
+  assert.equal(meter.conditionOf,null)
+  assert.equal(slot.kind,'ref')
+  assert.equal(slot.ref,meter.id)
+  assert.ok(!('cardId' in slot))
+  assert.equal(app.hiddenMeterRow(app.metrics(app.b,a).parts[0]),true)
+  meter.progress=100/3
+  app.addConditionCard(a,meter)
+  assert.equal(a.rows.length,1)
+  assert.equal(slot.now,1)
+  assert.equal(slot.total,3)
+  app.extractCondition(a,0,{x:234,y:-135})
+  assert.equal(app.saves,2)
+  assert.equal(meter.x,234)
+  assert.equal(meter.y,-135)
+  assert.equal(app.b.items.length,3)
+  assert.equal(a.rows[0],slot)
+  assert.equal(slot.weight,4)
+  assert.equal(slot.line.caption,'x-label')
+  assert.equal(slot.ref,meter.id)
+  assert.equal(meter.segments,3)
+  assert.equal(b.rows[0].ref,meter.id)
+  meter.progress=100
+  assert.equal(app.metrics(app.b,a).complete,true)
+  assert.equal(app.metrics(app.b,b).complete,true)
+  const [copy]=app.imported(await backup(app))
+  assert.equal(copy.items[0].rows[0].ref,copy.items[2].id)
+  assert.equal(copy.items[0].rows[0].line.caption,'x-label')
+  assert.equal(copy.items[0].rows[0].weight,4)
+  app.toggleMeterGoal(a,meter)
+  assert.equal(a.rows.length,0)
+  assert.equal(b.rows.length,1)
+})
+
+test('a numeric condition creates one linked meter on extraction and explicit row release does not relink', () => {
+  const app=extractionWorkspace()
+  const slot={...app.row('number','x'),now:4,total:10,unit:'u',weight:3}
+  const goal=app.add('goal',{rows:[slot]})
+  app.extractCondition(goal,0)
+  assert.equal(app.undo.length,0)
+  assert.equal(slot.kind,'number')
+  app.canFitCards=()=>true
+  app.extractCondition(goal,0)
+  const meter=app.b.items[1]
+  assert.equal(meter.type,'progress')
+  assert.equal(meter.progress,40)
+  assert.equal(meter.conditionUnit,'u')
+  assert.equal(slot.kind,'ref')
+  assert.equal(slot.ref,meter.id)
+  assert.ok(Math.abs(app.metrics(app.b,goal).value-0.4)<1e-12)
+  app.focusResult=id=>assert.equal(id,meter.id)
+  app.extractCondition(goal,0)
+  assert.equal(goal.rows.length,1)
+  assert.equal(app.b.items.length,2)
+  assert.equal(app.saves,1)
+  app.addConditionCard(goal,meter)
+  app.releaseRow(goal,slot)
+  assert.equal(meter.conditionOf,null)
+  assert.equal(slot.kind,'number')
+  assert.equal(slot.ref,'')
+  assert.ok(!('cardId' in slot))
+  const list=app.add('list')
+  app.addConditionCard(goal,list)
+  app.extractCondition(goal,1)
+  assert.equal(goal.rows.length,1)
+  assert.equal(list.conditionOf,null)
+})
+
+test('meter changes skip hidden tiles, and ordering adjacent visible conditions uses model ordinals', () => {
+  const app=extractionWorkspace()
+  const goal=app.add('goal'),meter=app.add('progress',{progress:45})
+  goal.rows.push(app.row('check','a'))
+  app.toggleMeterGoal(goal,meter)
+  goal.rows.push(app.row('check','b'))
+  const ring={},tiles=[0,2].map(i=>({dataset:{ordinal:String(i)}}))
+  let html
+  const el={classList:{toggle(){}},querySelector(q){assert.equal(q,'.readout');return ring},querySelectorAll:()=>tiles}
+  Object.assign(app,{layoutIndex:null,elements:new Map([[goal.id,el]]),donut:m=>String(m.value),
+    item:(act,icon,s,attrs)=>attrs,showConditionMenu(n,h,body){html=body}})
+  app.refreshMeterGoals(meter,{})
+  assert.equal(ring.outerHTML,'0.15')
+  app.orderMenu(goal,0)
+  assert.match(html,/data-to="2"/)
+  assert.doesNotMatch(html,/data-to="1"/)
+  app.orderMenu(goal,2)
+  assert.match(html,/data-to="0"/)
+  assert.doesNotMatch(html,/data-to="1"/)
 })

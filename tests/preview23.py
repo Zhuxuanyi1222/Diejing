@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,sync_playwright,wait
 import sys
 def run(pw,m):
@@ -7,12 +6,12 @@ def run(pw,m):
  p.on('pageerror',lambda err:errors.append(str(err)))
  ev=p.evaluate
  def snap(n):
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/'+n+'.png',scale='css')
+  if m and 'extracted' not in sys.argv[1]:p.screenshot(path='qa104p27/'+n+'.png',scale='css')
  def hit(s):
   target=p.locator(s).first
   target.tap() if m else target.click()
  ev("""()=>{
-  Object.assign(data.prefs,{autoFile:false,dockGuard:false,motion:false,minZoom:5,crowdReminderAt:1000})
+  Object.assign(data.prefs,{autoFile:false,dockGuard:false,motion:false,minZoom:5})
   applyPrefs()
   window.fill=(count,scale,edges)=>{
     const cols=Math.ceil(Math.sqrt(count*(innerWidth<700?.54:1.5))),rows=Math.ceil(count/cols)

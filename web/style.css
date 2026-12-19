@@ -400,26 +400,8 @@ body.detailSheet #panelBody .rowbox .meta{grid-area:1/2;margin:0}
 body.detailSheet #panelBody .rowbox .qty,body.detailSheet #panelBody .rowbox>.spread{grid-column:1/-1}
 body.detailSheet #panelBody .rowbox>.line{min-width:0}
 body.detailSheet #panelBody .rowbox .line .badge{max-width:124px}
-body.lineSheet #panelHead h2{font-size:1rem}
-body.lineSheet #panelHead .primary{padding:0 13px}
-body.lineSheet .edgeBadge{font-size:.75rem;font-weight:500;background:var(--soft);color:var(--dark);padding:3px 8px;border-radius:6px}
-.lineTitle{display:flex;justify-content:center;gap:12px;align-items:center;font-size:.875rem;font-weight:600;margin-bottom:12px}
-.lineTitle span{max-width:36%}
-#lineSample{width:94px;height:28px;overflow:visible}
-.lineFields{display:grid;grid-template-columns:1fr 1fr;gap:15px 25px;align-items:center}
-.lineFields h3{font-size:.875rem;margin-bottom:5px;color:var(--body);font-weight:550}
-.lineFields .choices{display:flex;background:var(--soft);border-radius:10px;padding:3px}
-.lineFields .choices button{flex:1;height:32px;min-width:0;border-radius:8px;color:var(--muted)}
-.lineFields .choices button[aria-pressed=true]{color:var(--dark);background:var(--panel);box-shadow:0 1px 4px #21194420;font-weight:600}
-.lineFields input[type=range]{width:100%;height:35px}
-.linePaint{display:flex;align-items:center;gap:16px}
-.linePaint h3{margin:0}
-.linePaint .line{gap:12px}
-.linePaint .dot{width:22px;height:22px}
 .customColor{position:relative;color:var(--muted);width:29px;height:29px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);border-radius:100%}
 .customColor input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.resetStyle{justify-self:end;height:36px}
-.lineSheet #panelBody p{margin-top:10px}
 @keyframes revealSheet{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:no-preference){
  body:is(.detailSheet,.lineSheet) #drawer{animation:revealSheet .18s ease-out}
@@ -448,16 +430,6 @@ body.lineSheet .edgeBadge{font-size:.75rem;font-weight:500;background:var(--soft
  body.detailSheet #panelBody .rowbox .line .badge{max-width:35%}
  #menu.context{position:fixed;inset:auto 10px calc(10px + env(safe-area-inset-bottom)) !important;width:auto;max-width:none;border-radius:18px;padding:9px;box-shadow:0 -7px 32px #32295512,0 5px 24px #2218421c}
  #menu.context button{min-height:44px;font-size:.9375rem}
- .lineFields{grid-template-columns:1fr;gap:11px}
- .lineFields section:not(.linePaint){display:grid;grid-template-columns:65px 1fr;align-items:center;column-gap:5px}
- .lineFields h3{margin:0}
- .lineFields .spread{display:block}
- .linePaint{gap:0;justify-content:space-between;min-height:38px}
- .linePaint .line{gap:clamp(7px,3.1vw,14px)}
- .lineFields .choices button{font-size:.8125rem}
- .lineTitle{gap:8px;margin-bottom:8px}
- .lineTitle span{max-width:34%}
- .resetStyle{height:27px}
  #toast{top:auto;bottom:calc(var(--bottom) + 82px);width:max-content}
  body.panel #toast{bottom:auto;top:calc(var(--header) + 12px)}
  #toolbar button{width:clamp(39px,9.4vw,49px)}
@@ -472,11 +444,6 @@ body.lineSheet .edgeBadge{font-size:.75rem;font-weight:500;background:var(--soft
 @media(max-width:370px){
  #selection .quick,#selection .mutedbtn{padding:0 7px;gap:5px}
  #selection .iconbtn{width:31px}
- .linePaint .line{gap:8px}
- .linePaint .dot{width:20px;height:20px}
- .lineFields section:not(.linePaint){grid-template-columns:57px 1fr}
- .lineFields .choices button{font-size:.75rem}
- .edgeBadge{display:none}
 }
 @media(max-height:600px){
  body.detailSheet{--sheetH:78%}
@@ -643,8 +610,6 @@ body{background:var(--surface)}.brand img{width:31px}
 #panelHead,.settingsBody,.prefSlider input,#drawer .tiny,#panelFoot{color:var(--body)}
 #drawer .tiny{color:var(--muted)}
 #drawer .positive,.positive,.done .readout strong{color:var(--positive)}
-#drawer .lineFields .resetStyle{grid-column:1/-1}
-#drawer .lineFields{row-gap:10px}
 #drawer .choices button[aria-pressed=true],#panelBody .readout b{color:var(--ink)}
 #drawer input::placeholder,#drawer textarea::placeholder{color:var(--muted)}
 #drawer input:focus,#drawer textarea:focus,#drawer select:focus{border-color:var(--ink);box-shadow:none}

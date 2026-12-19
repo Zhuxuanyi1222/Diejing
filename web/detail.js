@@ -12,7 +12,7 @@ const retainedFaces=new Map(),retainedPayloads=new Map()
 const faceLimit=lowMemoryViewport?64:112
 const faceBudget=(lowMemoryViewport?48:96)*1024*1024
 const payloadBudget=(lowMemoryViewport?12:24)*1024*1024
-let faceBytes=0,payloadBytes=0,sceneCardCount=0
+let faceBytes=0,payloadBytes=0
 // Keep the image element (its source and browser cache identity) independent
 // of the heavier, decoded pixel and text-face budget. Hidden images are
 // culled normally. The browser may discard their decoded pixels under load.
@@ -25,12 +25,17 @@ const sampleBudget=(lowMemoryViewport?20:32)*1024*1024
 let sampleBytes=0,sampleTimer=0
 // A single cutoff follows the displayed camera, including interpolated poses.
 // Retain mounted faces and image identities. Cold cards only need their bounds.
-const CARD_CONTENT_ZOOM=.05
+const CARD_CONTENT_ZOOM=.20
+const CARD_CONTENT_LABEL=Math.round(CARD_CONTENT_ZOOM*100)+'%'
 function outlinesOnly(v=framePose||flight?.pose||b?.view){
  return v?.s<CARD_CONTENT_ZOOM
 }
+function spatialPreview(v=framePose||flight?.pose||b?.view){
+ return !!v?.three&&outlinesOnly(v)
+}
 function isStroke(n){return n.type==='pen'&&n.kind!=='text'}
 function syncCardLevel(v){
+ syncPreviewInput(spatialPreview(v))
  const outline=outlinesOnly(v)
  if(cards.hasAttribute('data-outlines-only')===outline)return false
  cards.toggleAttribute('data-outlines-only',outline)
@@ -115,7 +120,7 @@ function clearRetained(){
  photoSamples.clear();sampleJobs.clear();sampleBytes=0
  parkedPictures.clear();parkedBytes=0
  retainedFaces.clear();retainedPayloads.clear()
- faceBytes=payloadBytes=sceneCardCount=0
+ faceBytes=payloadBytes=0
 }
 function retainPayload(hit){
  if(!hit?.ref||!hit.value)return
@@ -177,15 +182,10 @@ function trimFaces(){
  while(retainedFaces.size>faceLimit||faceBytes>faceBudget&&retainedFaces.size>1)evictFace(retainedFaces)
  while(parkedPictures.size>256||parkedBytes>pictureBudget)evictFace(parkedPictures)
 }
-// Card count controls the reminder only, never the faces shown on the canvas.
-function enoughCards(){
- return sceneCardCount>=(prefs().crowdReminderAt??30)
-}
 function inspectScene(){
  syncPhotoGuard()
  if(!outlinesOnly())restoreSheetPictures()
  pruneSamples()
- sceneCardCount=0
  let images=0,chars=0
  childrenByBox=new Map()
  for(const n of b.items){
@@ -193,7 +193,6 @@ function inspectScene(){
      if(!childrenByBox.has(n.box))childrenByBox.set(n.box,[])
      childrenByBox.get(n.box).push(n)
    }
-   if(!n.box&&!n.conditionOf&&n.type!=='pen'&&n.type!=='group')sceneCardCount++
    if(n.type==='image')images++
    if(chars<18000)chars+=(n._lazy?.field==='text'?n._lazy.length:n.text?.length||0)+(n.memo?.length||0)
  }
@@ -217,7 +216,7 @@ function clearScene(){
  for(const el of portNodes.values())el.remove()
  portNodes.clear();resizeOwner=null
  elements.clear();positions.clear();solids.clear();strokeNodes.clear();litCards.clear()
- cards.replaceChildren();wires.replaceChildren();drawer.replaceChildren()
+ panelPage=null;cards.replaceChildren();wires.replaceChildren();drawer.replaceChildren()
  menu.hidden=true;menu.replaceChildren();modal.replaceChildren()
  modalCallback=null;contextOrigin=null
  boxObserver?.disconnect()
@@ -232,7 +231,7 @@ function showBody(n){
  if(heavyScene&&b.items.length>=12&&!b.view.three&&n.text.length>4096&&!selected.has(n.id)){
    return writable('text',n.text.slice(0,4096)+'…','','bodyText')
  }
- return writable('text',n.text,n.type==='plain'?'输入文字':'点击输入正文','bodyText')
+ return writable('text',n.text,n.type==='plain'?uiText('输入文字'):uiText('点击输入正文'),'bodyText')
 }
 function runDetails(){
  if(atlas||detailTick||!requests.size||outlinesOnly())return
@@ -356,7 +355,7 @@ function shellCard(n,el,size){
  el._rear=null;el._last=null;el._faceTitle=names[n.type]
  el._dirty=true
  el.setAttribute('data-silhouette','')
- el.ariaLabel=names[n.type]||'卡片'
+ el.ariaLabel=names[n.type]||uiText('卡片')
  el.classList.remove('hasMemo','onBack','edgeOn','largeSurface')
  delete el.dataset.side;el.style.clipPath=''
  el.replaceChildren()

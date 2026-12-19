@@ -6,9 +6,8 @@ let atlas=null
 // retain their direct, read-only overview command.
 let fitted=null,manualFitFloor=null
 const fitButton=document.querySelector('#zoomtools [data-a="fit"]')
-const fitLabel=fitButton.title
 function showFitAction(next){
- const label=next?'查看全局缩略图（只读）':fitLabel
+ const label=next?uiText('查看全局缩略图（只读）'):uiText('缩放至全部卡片，再点查看缩略图')
  fitButton.title=label
  fitButton.setAttribute('aria-label',label)
  fitButton.querySelector('ui-icon').dataset.img=next?'miniature':'fit'
@@ -65,7 +64,7 @@ function fitOrPreview(){
  if(panel||mode!=='select')changeMode('select')
  if(pendingLayout)layout()
  const scene=frameMembers()
- if(!scene){toast('当前画布为空');return}
+ if(!scene){toast(uiText('当前画布为空'));return}
  const pose=overview(scene,viewRooms(),3)
  fitted={board:b,count:b.items.length,frame:0,refits:0}
  showFitAction(true)
@@ -180,12 +179,12 @@ function openAtlas(){
  if(panel||mode!=='select')changeMode('select')
  if(pendingLayout)layout()
  const model=atlasModel()
- if(!model){toast('当前画布为空');return}
+ if(!model){toast(uiText('当前画布为空'));return}
  heldSpace=false;lastTap={time:0};pointers.clear()
  const root=document.createElement('section')
  root.id='atlas';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true')
- root.setAttribute('aria-label','全局预览，只读')
- root.innerHTML=`<canvas aria-hidden="true"></canvas><div class="float atlasTitle">${ic('fit',16)}全局预览<i></i>只读</div><button type="button" id="leaveAtlas">${ic('upBoard',17)}返回编辑</button>`
+ root.setAttribute('aria-label',uiText('全局预览，只读'))
+ root.innerHTML=`<canvas aria-hidden="true"></canvas><div class="float atlasTitle">${ic('fit',16)}${uiText('全局预览')}<i></i>${uiText('只读')}</div><button type="button" id="leaveAtlas">${ic('upBoard',17)}${uiText('返回编辑')}</button>`
  document.body.appendChild(root)
  const canvas=root.querySelector('canvas'),back=root.querySelector('button')
  const inactive=[$('body>main'),$('body>header')]

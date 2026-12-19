@@ -47,7 +47,7 @@ function putBatch(pairs,remove=[]){
  return new Promise((resolve,reject)=>{
    const tx=db.transaction(shelf,'readwrite'),store=tx.objectStore(shelf)
    tx.oncomplete=()=>resolve()
-   tx.onabort=()=>reject(tx.error||new Error('保存中断'))
+   tx.onabort=()=>reject(tx.error||new Error(uiText('保存中断')))
    try{
      for(const [key,value] of pairs)store.put(value,key)
      for(const key of remove)store.delete(key)
@@ -102,7 +102,7 @@ function packSheet(t,known=written){
  return {doc,pairs,parts}
 }
 function withBrief(doc,header){
- if(!doc||doc.id!==header.id||!Array.isArray(doc.items))throw Error('画布文件缺失')
+ if(!doc||doc.id!==header.id||!Array.isArray(doc.items))throw Error(uiText('画布文件缺失'))
  return retireAutoLayers({...doc,...brief(header)})
 }
 async function readSheet(header){
@@ -111,9 +111,9 @@ async function readSheet(header){
 }
 async function readPart(id,ref){
  const blob=await readEntry(bodyKey(id,ref.key))
- if(!(blob instanceof Blob))throw Error('附件缺失')
+ if(!(blob instanceof Blob))throw Error(uiText('附件缺失'))
  const value=JSON.parse(await blob.text())
- if(typeof value!=='string'||value.length!==ref.length)throw Error('内容不完整')
+ if(typeof value!=='string'||value.length!==ref.length)throw Error(uiText('内容不完整'))
  return {value,blob,ref}
 }
 async function materialize(n,owner=b){
@@ -128,7 +128,7 @@ async function materialize(n,owner=b){
      delete n._lazy
      payloadCache.set(n,hit)
      return true
-   }).catch(()=>{if(owner===b)toast('无法读取这张卡片的内容，请检查存储空间');return false})
+   }).catch(()=>{if(owner===b)toast(uiText('无法读取这张卡片的内容，请检查存储空间'));return false})
      .finally(()=>pendingReads.delete(n))
    pendingReads.set(n,task)
  }
@@ -165,8 +165,8 @@ function setActiveSheet(board,plan,cold=false){
 }
 async function convertOld(old){
  if(old.boards.length>1||old.boards[0].items.length>32){
-   storageState(false,'正在拆分旧版数据…')
-   toast('首次升级，正在为每张画布建立独立存储…')
+   storageState(false,uiText('正在拆分旧版数据…'))
+   toast(uiText('首次升级，正在为每张画布建立独立存储…'))
    await new Promise(resolve=>setTimeout(resolve,32))
  }
  const jobs=[]
@@ -216,13 +216,13 @@ async function load(){
    render()
    if(batch)runPhotoBatch(photoGuard,batch)
    if(index){
-     storageState(true,'已自动保存在本机')
+     storageState(true,uiText('已自动保存在本机'))
      checkArchive(b.id)
    }else save()
  }catch(e){
    ready=false
-   storageState(false,'未能打开本机画布')
-   showModal('画布未能打开','<p>请确认设备有可用空间，关闭其他叠境窗口后重试。为保护原有数据，已暂停写入。</p>',()=>location.reload(),'重试')
+   storageState(false,uiText('未能打开本机画布'))
+   showModal(uiText('画布未能打开'),`<p>${uiText('请确认设备有可用空间，关闭其他叠境窗口后重试。为保护原有数据，已暂停写入。')}</p>`,()=>location.reload(),uiText('重试'))
  }
 }
 function deferSave(){
@@ -265,7 +265,7 @@ function save(){
    }
    if(seq===writeSeq){
      lastContent=signature
-     storageState(true,'已自动保存在本机')
+     storageState(true,uiText('已自动保存在本机'))
      if(prefs().autoFile!==false)queueArchive(plan.doc,changed)
      else cancelArchive(id)
    }
@@ -273,8 +273,8 @@ function save(){
  },()=>{
    if(seq===writeSeq){
      lastContent=''
-     storageState(false,'自动保存失败，请导出备份')
-     toast('本机保存失败，请检查可用空间或导出备份')
+     storageState(false,uiText('自动保存失败，请导出备份'))
+     toast(uiText('本机保存失败，请检查可用空间或导出备份'))
    }
    return false
  })
@@ -314,7 +314,7 @@ async function boardFile(sheets,name){
      if(j)block+=','
      if(!ref){block+=JSON.stringify(item);continue}
      const payload=handles.get(ref.key)
-     if(!(payload instanceof Blob))throw Error('缺少附件')
+     if(!(payload instanceof Blob))throw Error(uiText('缺少附件'))
      delete item[ref.field]
      block+=JSON.stringify(item).slice(0,-1)+','+JSON.stringify(ref.field)+':'
      chunks.push(block,payload)
@@ -326,8 +326,8 @@ async function boardFile(sheets,name){
  return new File(chunks,name,{type:'application/json'})
 }
 function exportName(title){
- const s=String(title).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,56)||'画布'
- return '叠境-'+s+'.json'
+ const s=String(title).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,56)||uiText('画布')
+ return uiText('叠境-')+s+'.json'
 }
 async function exportSheets(currentOnly=false){
  try{
@@ -335,9 +335,9 @@ async function exportSheets(currentOnly=false){
    await flushSave()
    const sheets=[]
    for(const t of currentOnly?branchList(b):data.boards)sheets.push(t.id===b.id?b:await readSheet(t))
-   const file=await boardFile(sheets,currentOnly?exportName(b.title):'叠境-'+new Date().toISOString().slice(0,10)+'.json')
+   const file=await boardFile(sheets,currentOnly?exportName(b.title):uiText('叠境-')+new Date().toISOString().slice(0,10)+'.json')
    await deliverFile(file)
- }catch{toast('未能完整导出，请检查本机存储后重试')}
+ }catch{toast(uiText('未能完整导出，请检查本机存储后重试'))}
 }
 let archiveTimer=0,queuedFile=null,archiveChain=Promise.resolve(),fileStatus='',archiveStart=0,queuedEdit=false
 function fileNote(message){
@@ -346,7 +346,7 @@ function fileNote(message){
  if(note)note.textContent=message
 }
 function stampFile(time){
- return '最近保存于 '+new Date(time).toLocaleString('zh-CN',{hour12:false})
+ return `${uiText('最近保存于')} `+new Date(time).toLocaleString(uiLocale,{hour12:false})
 }
 async function fileFolder(){
  if(!navigator.storage?.getDirectory)return null
@@ -377,13 +377,21 @@ async function saveFile(id,file){
    if(writer)try{await writer.abort()}catch{}
  }
  // Older WebViews can persist a File as a single IndexedDB value.
- if(forceLocal)throw Error('无法写入文件')
+ if(forceLocal)throw Error(uiText('无法写入文件'))
  await putBatch([[fileKey(id),file]])
 }
-async function discardFile(id){
- try{const folder=await fileFolder();if(folder)await folder.removeEntry(safeFile(id))}catch{}
- await putBatch([],[fileKey(id),stampKey(id)])
+async function discardFiles(ids){
+ let folder
+ try{folder=await fileFolder()}catch{}
+ const keys=[]
+ for(const id of ids){
+   if(folder)try{await folder.removeEntry(safeFile(id))}catch{}
+   keys.push(fileKey(id),stampKey(id))
+ }
+ // An archive already in flight at commit can have written these again.
+ await putBatch([],keys)
 }
+function discardFile(id){return discardFiles([id])}
 function cancelArchive(id){
  if(queuedFile?.id===id){clearTimeout(archiveTimer);archiveStart=0;archiveTimer=0;queuedFile=null;queuedEdit=false}
 }
@@ -396,7 +404,7 @@ function flushArchive(){
    await saveFile(id,file)
    await putBatch([[stampKey(id),file.lastModified]])
    if(b.id===id&&!queuedFile)fileNote(stampFile(file.lastModified))
- }).catch(()=>{if(b.id===id)fileNote('自动存档失败，请检查可用空间或导出当前画布')})
+ }).catch(()=>{if(b.id===id)fileNote(uiText('自动存档失败，请检查可用空间或导出当前画布'))})
  return archiveChain
 }
 function queueArchive(doc,changed=true,edited=true){
@@ -406,7 +414,7 @@ function queueArchive(doc,changed=true,edited=true){
  queuedFile=doc;queuedEdit=queuedEdit||edited
  if(!archiveStart)archiveStart=Date.now()
  clearTimeout(archiveTimer)
- fileNote('正在等待写入自动存档…')
+ fileNote(uiText('正在等待写入自动存档…'))
  if(document.hidden)flushArchive()
  else archiveTimer=setTimeout(flushArchive,Math.max(0,Math.min(2000,12000-(Date.now()-archiveStart))))
 }
@@ -420,20 +428,20 @@ async function checkArchive(id){
    if(switching||id!==b.id||queuedFile||prefs().autoFile===false)return
    if(time)fileNote(stampFile(time))
    if(!time||time<(b._modified||0))queueArchive(latestSheet,true,false)
- }catch{if(id===b.id)fileNote('无法读取自动存档')}
+ }catch{if(id===b.id)fileNote(uiText('无法读取自动存档'))}
 }
 async function restoreArchive(){
  const id=b.id
  try{
    const file=await storedFile(id)
    if(b.id!==id)return
-   if(!file?.size){toast('还没有自动存档');return}
-   showModal('从自动存档恢复',`<p>${esc(stampFile(file.lastModified))}。将恢复为新画布。子画布优先使用各自的本机存档，已有画布保留。</p>`,async()=>{
+   if(!file?.size){toast(uiText('还没有自动存档'));return}
+   showModal(uiText('从自动存档恢复'),`<p>${esc(stampFile(file.lastModified))}${uiText('。将恢复为新画布。子画布优先使用各自的本机存档，已有画布保留。')}</p>`,async()=>{
      try{
        if(b.id===id)await restoreBoardArchive(file,b)
-     }catch{toast('未能读取自动存档')}
-   },'恢复为新画布')
- }catch{toast('无法读取自动存档')}
+     }catch{toast(uiText('未能读取自动存档'))}
+   },uiText('恢复为新画布'))
+ }catch{toast(uiText('无法读取自动存档'))}
 }
 async function duplicateSheet(){
  const owner=b
@@ -441,86 +449,163 @@ async function duplicateSheet(){
    if(!await flushSave())return
    const {copies,blobs}=await cloneBranch(owner)
    if(owner===b)await activate(copies[0],copies,'',blobs)
- }catch{toast('无法复制画布，请检查可用空间')}
+ }catch{toast(uiText('无法复制画布，请检查可用空间'))}
 }
-async function activate(target,additions=[],removeId='',extraPairs=[]){
- if(!target||switching)return false
- const stay=target===b&&!!removeId&&removeId!==b.id
- if(stay){
-   if(fileRead||atlas||boardHeader(removeId)?.parentId!==b.id||
-      b.items.filter(n=>n.type==='board'&&n.childId===removeId).length!==1)return false
- }else if(target.id===b.id)return false
+// The directory is sufficient to preview a deletion. Traversing a Set also
+// visits newly appended children without recursion or counting overlaps twice.
+function boardRemovalPlan(ids,cascade=false){
+ if(typeof ids?.[Symbol.iterator]!=='function'||!data?.boards)return null
+ const selected=new Set(typeof ids==='string'?[ids]:ids)
+ if(!selected.size)return null
+ const known=new Set(),children=new Map(),detached=new Set()
+ for(const t of data.boards){
+   if(!t||typeof t.id!=='string'||!t.id||known.has(t.id))return null
+   known.add(t.id)
+   if(!t.parentId)continue
+   if(!children.has(t.parentId))children.set(t.parentId,[])
+   children.get(t.parentId).push(t.id)
+ }
+ for(const id of selected){
+   if(!known.has(id))return null
+   for(const child of children.get(id)||[]){
+     if(cascade)selected.add(child)
+     else if(!selected.has(child))detached.add(child)
+   }
+ }
+ return {ids:selected,detached}
+}
+function sameBoardRemoval(a,c){
+ const same=(x,y)=>x&&typeof y?.has==='function'&&x.size===y.size&&[...x].every(id=>y.has(id))
+ return !!a&&!!c&&same(a.ids,c.ids)&&same(a.detached,c.detached)
+}
+function prepareSheetChange(){
+ closeWireCaption()
  switching=true
  stopFly();stopOrbit();cancelBox(gesture);endSheet();endTyping()
  if(memoStrip)closeMemo('leave')
  if(zoomBurst)finishWheel()
  cancelHold()
+}
+async function removeBoardSet(ids,cascade=false,expectedPlan=null,preferred=''){
+ const stale=()=>{toast(uiText('画布状态已变化，请重新选择'));return false}
+ if(fileRead){toast(uiText('请等文件导入完成后再删除'));return false}
+ if(!ready||!b||switching||atlas)return stale()
+ const selection=typeof ids!=='string'&&typeof ids?.[Symbol.iterator]==='function'?[...ids]:ids
+ const plan=boardRemovalPlan(selection,cascade)
+ if(!plan||expectedPlan&&!sameBoardRemoval(plan,expectedPlan))return stale()
+ const old=b,removed=plan.ids,stay=!removed.has(old.id)
+ let committed=false
+ try{
+   prepareSheetChange()
+   document.body.setAttribute('data-opening','')
+   // Save any outstanding edits and new portals before reading other sheets.
+   if(!await save()){toast(uiText('当前画布尚未保存，请先导出备份'));return false}
+   const seq=writeSeq
+   if(old!==b||!data.boards.includes(old)||!sameBoardRemoval(plan,boardRemovalPlan(selection,cascade)))return stale()
+   const parents=new Set(),deletes=[],kept=new Map(),ancestors=new Map()
+   for(const t of data.boards){
+     if(removed.has(t.id)){
+       ancestors.set(t.id,t.parentId)
+       if(t.parentId&&!removed.has(t.parentId))parents.add(t.parentId)
+       deletes.push(sheetKey(t.id),fileKey(t.id),stampKey(t.id))
+       if(!forceLocal)deletes.push(partRange(t.id),previewRange(t.id))
+     }else{
+       const header=brief(t)
+       if(plan.detached.has(t.id))header.parentId=null
+       kept.set(t.id,header)
+     }
+   }
+   // Stay on the current canvas whenever possible, then prefer a surviving
+   // ancestor. With no canvases left the replacement belongs to this commit.
+   const pairs=[],updated=new Map()
+   let target=stay?kept.get(old.id):kept.get(preferred)
+   if(!target){
+     let id=old.id
+     for(let depth=0;depth<ancestors.size&&ancestors.has(id);depth++)id=ancestors.get(id)
+     target=kept.get(id)||kept.values().next().value
+   }
+   if(!target){
+     target=fresh()
+     kept.set(target.id,target)
+     pairs.push([sheetKey(target.id),target])
+   }
+   // Only read parents with changed portals and the next active sheet.
+   // Work only on copies until the complete storage transaction succeeds.
+   for(const id of parents){
+     const header=kept.get(id)
+     if(!header)continue
+     const doc=id===old.id?packSheet(old).doc:await readSheet(header)
+     doc.parentId=header.parentId
+     unlinkChild(doc,removed)
+     updated.set(id,doc)
+     Object.assign(header,brief(doc))
+     pairs.push([sheetKey(id),doc])
+   }
+   const board=stay?old:updated.get(target.id)||await readSheet(target)
+   if(b!==old||seq!==writeSeq||fileRead||!sameBoardRemoval(plan,boardRemovalPlan(selection,cascade)))return stale()
+   const index=indexFor([...kept.values()],board.id)
+   pairs.push([catalogKey,index])
+   await putBatch(pairs,deletes)
+   committed=true
+   for(const id of removed){
+     cancelArchive(id);prunePreviewKeys(id);foldedBoards.delete(id)
+     storeSafePref(photoPrefKey(id),null)
+   }
+   archiveChain=archiveChain.then(()=>discardFiles(removed)).catch(()=>{})
+   if(stay){
+     unlinkChild(old,removed)
+     for(const stack of [undoStack,redoStack])for(const entry of stack)unlinkChild(entry,removed)
+     old.parentId=target.parentId
+     data=index;data.boards=data.boards.map(t=>t.id===old.id?old:t)
+     latestSheet=updated.get(old.id)||{...latestSheet,parentId:old.parentId}
+     const {view,_modified,...body}=latestSheet
+     lastContent=JSON.stringify(body)
+     lastField=null;selected.clear();active='';changeMode('select');render()
+   }else showOpenedSheet(index,board)
+   // Refresh archives only for surviving parents whose links changed.
+   for(const doc of updated.values())queueArchive(doc)
+   return true
+ }catch{
+   toast(committed?uiText('已删除，请重新打开画布'):uiText('删除失败，原画布已保留'))
+   return false
+ }finally{switching=false;document.body.removeAttribute('data-opening')}
+}
+async function activate(target,additions=[],removeId='',extraPairs=[]){
+ if(!target||switching)return false
+ if(removeId){
+   if(removeId!==b.id&&(target!==b||boardHeader(removeId)?.parentId!==b.id||
+      b.items.filter(n=>n.type==='board'&&n.childId===removeId).length!==1))return false
+   return removeBoardSet([removeId],false,null,target.id)
+ }
+ if(target.id===b.id)return false
  const old=b
  try{
+   prepareSheetChange()
    document.body.setAttribute('data-opening','')
-   if(!await (stay?save():flushSave())){toast('当前画布尚未保存，请先导出备份');return false}
-   if(!stay){
-     if(removeId||!queuedEdit)cancelArchive(old.id)
-     else flushArchive()
-   }
+   if(!await flushSave()){toast(uiText('当前画布尚未保存，请先导出备份'));return false}
+   if(!queuedEdit)cancelArchive(old.id)
+   else flushArchive()
    nameAdditions(additions)
-   const list=data.boards.filter(t=>t.id!==removeId).map(brief).concat(additions.map(brief))
-   const pairs=extraPairs.slice(),deletes=[]
+   const list=data.boards.map(brief).concat(additions.map(brief))
+   const pairs=extraPairs.slice()
    let board=null
    for(const next of additions){
      const plan=packSheet(next,new Set())
      pairs.push(...plan.pairs,[sheetKey(next.id),plan.doc])
      if(next.id===target.id)board=plan.doc
    }
-   if(!board)board=stay?packSheet(old).doc:await readSheet(target)
-   if(removeId){
-     if(stay||old.parentId===board.id){
-       unlinkChild(board,removeId)
-       pairs.push([sheetKey(board.id),board])
-       Object.assign(list.find(t=>t.id===board.id),brief(board))
-     }
-     for(const t of list)if(t.parentId===removeId)t.parentId=null
-     if(board.parentId===removeId)board.parentId=null
-     deletes.push(sheetKey(removeId),fileKey(removeId),stampKey(removeId))
-     if(!forceLocal)deletes.push(partRange(removeId),previewRange(removeId))
-   }
+   if(!board)board=await readSheet(target)
    const index=indexFor(list,board.id)
    pairs.push([catalogKey,index])
-   await putBatch(pairs,deletes)
-   if(removeId){
-     prunePreviewKeys(removeId)
-     cancelArchive(removeId)
-     archiveChain=archiveChain.then(()=>discardFile(removeId)).catch(()=>{})
-     foldedBoards.delete(removeId)
-     storeSafePref(photoPrefKey(removeId),null)
-   }
-   if(stay){
-     // Commit the portal, parent links, file parts and directory together.
-     // Only after commit, prune deleted portals from the live undo history.
-     unlinkChild(old,removeId)
-     for(const stack of [undoStack,redoStack])for(const entry of stack)unlinkChild(entry,removeId)
-     lastField=null
-     data=index;data.boards=data.boards.map(t=>t.id===old.id?old:t)
-     latestSheet=board
-     const {view,_modified,...body}=board
-     lastContent=JSON.stringify(body)
-     selected.clear();active='';changeMode('select');render()
-     queueArchive(board)
-   }else{
-     showOpenedSheet(index,board)
-     if(removeId&&old.parentId===board.id)queueArchive(latestSheet)
-   }
+   await putBatch(pairs)
+   showOpenedSheet(index,board)
    return true
- }catch(e){
-   toast(stay?(boardHeader(removeId)?'删除失败，原画布已保留':'已删除，请重新打开画布'):old===b?'未能打开画布，当前画布已保留':'画布显示失败，请重新打开')
+ }catch{
+   toast(old===b?uiText('未能打开画布，当前画布已保留'):uiText('画布显示失败，请重新打开'))
    return false
  }finally{switching=false;document.body.removeAttribute('data-opening')}
 }
-function removeSheet(){
- const next=boardHeader(b.parentId)||data.boards.find(t=>t.id!==b.id)||fresh()
- return activate(next,next.items?[next]:[],b.id)
-}
-
+function removeSheet(){return removeBoardSet([b.id])}
 
 function showOpenedSheet(index,board){
    rememberSheetPictures(index)
@@ -529,6 +614,6 @@ function showOpenedSheet(index,board){
    data=index;setActiveSheet(board)
    undoStack=[];redoStack=[];lastField=null;lastTap={time:0}
    selected.clear();mode='select';source='';panel='';active='';filter='all'
-   render();storageState(true,'已自动保存在本机')
+   render();storageState(true,uiText('已自动保存在本机'))
    checkArchive(board.id)
 }

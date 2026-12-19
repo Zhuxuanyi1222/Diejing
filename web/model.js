@@ -1,6 +1,7 @@
 'use strict';
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)
-const names={board:'Board',plain:'文本',select:'选择',hand:'抓手',note:'笔记',list:'清单',image:'图片',link:'链接',pen:'批注',group:'分组',connect:'连线',goal:'目标',file:'文件',bars:'柱状图',pie:'饼状图',table:'表格',module:'收纳模块',progress:'进度条',insert:'插入'}
+let names
+bindLanguage(()=>{names={board:'Board',plain:uiText('文本'),select:uiText('选择'),hand:uiText('抓手'),note:uiText('笔记'),list:uiText('清单'),image:uiText('图片'),link:uiText('链接'),pen:uiText('批注'),group:uiText('分组'),connect:uiText('连线'),goal:uiText('目标'),file:uiText('文件'),bars:uiText('柱状图'),pie:uiText('饼状图'),table:uiText('表格'),module:uiText('收纳模块'),progress:uiText('进度条'),insert:uiText('插入')}})
 const colors=['#ffffff','#ebe7ff','#ddecff','#d9f5ec','#fff2c7','#ffe3d4','#ffe1ee']
 const inks=['#38364a','#7354f6','#3083db','#12a889','#ee972e','#f06977']
 // Numerical guard for very distant boards. The actual zoom floor comes from the visible cards.
@@ -9,9 +10,9 @@ const clamp=(v,low,high)=>Math.max(low,Math.min(high,v))
 const val=(v,lo,hi,fallback=0)=>Number.isFinite(+v)?clamp(+v,lo,hi):fallback
 const bound=v=>val(v,-1e6,1e6)
 const num=v=>val(v,0,1e12)
-const fmt=n=>Number(n.toFixed(6)).toLocaleString('zh-CN',{maximumFractionDigits:6})
+const fmt=n=>Number(n.toFixed(6)).toLocaleString(uiLocale,{maximumFractionDigits:6})
 const ratioStr=r=>r===1?'100%':r===0?'0%':r<.001?'<0.1%':r>.999?'>99.9%':(Math.round(r*1000)/10)+'%'
-function fresh(title='未命名画布'){return {id:uid(),title,items:[],edges:[],marks:[],view:{x:0,y:0,s:1,three:false,yaw:-.60,pitch:.42,gap:165,front:false,backs:true,grid:true}}}
+function fresh(title=uiText('未命名画布')){return {id:uid(),title,items:[],edges:[],marks:[],view:{x:0,y:0,s:1,three:false,yaw:-.60,pitch:.42,gap:165,front:false,backs:true,grid:true}}}
 function make(type,x,y){return {...(type==='table'?{cells:[['',''],['',''],['','']]}:['bars','pie'].includes(type)?{cells:[['','']]}:{}),id:uid(),type,x,y,z:0,title:'',text:'',color:0,rows:[],url:'',w:620,h:410,parent:null}}
 // Only remove the exact legacy auto-assignment. Existing manual depths,
  // imported custom layers, annotation offsets and group membership survive.
@@ -29,25 +30,73 @@ function row(kind='check',label=''){return {kind,label,done:false,now:0,total:10
 const lookup=(board,id)=>typeof layoutIndex!=='undefined'&&layoutIndex&&board===b?layoutIndex.get(id):board.items.find(n=>n.id===id)
 const urlOf=s=>{try{if(!s.trim())return '';let u=new URL(/^[a-z][\w+.-]*:/i.test(s.trim())?s.trim():'https://'+s.trim());return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 function titleOf(n){
- if(n.type==='board'&&typeof boardHeader==='function')return boardHeader(n.childId)?.title||n.title||'未命名画布'
- if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||'未命名清单'
- if(n.type==='plain')return n._lazy?.head||n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||'文本卡片'
- if(n.type==='image'&&!(typeof prefs==='function'&&typeof data!=='undefined'&&prefs()?.imageNames))return '图片'
- return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.slice(0,45).split('\n',1)[0]||'文字批注':n.kind==='marker'?'荧光批注':'手绘批注'):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:'未命名'+names[n.type])}
+ if(n.type==='board'&&typeof boardHeader==='function')return boardHeader(n.childId)?.title||n.title||uiText('未命名画布')
+ if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||uiText('未命名清单')
+ if(n.type==='plain')return n._lazy?.head||n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||uiText('文本卡片')
+ if(n.type==='image'&&!(typeof prefs==='function'&&typeof data!=='undefined'&&prefs()?.imageNames))return uiText('图片')
+ return n.title.trim()||(n.type==='pen'?(n.kind==='text'?n.text.slice(0,45).split('\n',1)[0]||uiText('文字批注'):n.kind==='marker'?uiText('荧光批注'):uiText('手绘批注')):'')||(n.type==='link'&&urlOf(n.url)?new URL(urlOf(n.url)).hostname:uiText('未命名')+names[n.type])}
 function depends(b,n,id,seen=new Set()){
  if(!n||seen.has(n))return false
  if(n.id===id)return true
  seen.add(n)
  return n.rows.some(r=>r.kind==='ref'&&depends(b,lookup(b,r.ref),id,seen))
 }
+// Store percentages as before. The native slider uses integer ticks for
+// fractions so three one-third steps end at exactly 100 percent.
+const meterSteps=[3,4,5,100]
+function meterSegments(v){return meterSteps.includes(v)?v:0}
+function meterTick(value,count){return Math.round(val(value,0,100)*count/100)}
+function snapMeter(n){
+ const count=meterSegments(n.segments)
+ if(count)n.progress=100*meterTick(n.progress,count)/count
+}
+// References to independent meters belong in the ring and the condition
+// editor. A packed numeric row is still editable directly on the card.
+function hiddenMeterRow(p){return p.ref?.type==='progress'&&!p.r.cardId}
+function goalPair(a,c){
+ const goal=a?.type==='goal'?a:c?.type==='goal'?c:null
+ if(!goal)return null
+ const card=goal===a?c:a
+ return card&&['list','progress'].includes(card.type)?{goal,card}:null
+}
+function matchingEdge(e,a,c){return (e.a===a&&e.b===c)||(e.a===c&&e.b===a)}
+// Move the existing drawing to the condition so a pair has one visible
+// line. References are always stored from the goal to the contributing card.
+function adoptGoalLine(goal,card,r){
+ const i=b.edges.findIndex(e=>matchingEdge(e,goal.id,card.id))
+ if(i<0)return
+ const [e]=b.edges.splice(i,1)
+ const l=cleanLine(e.line)
+ if(e.a!==goal.id){
+   const direction=l.direction||'forward'
+   l.direction=direction==='forward'?'reverse':direction==='reverse'?'forward':direction
+ }
+ if(e.goalWeight!=null)r.weight=val(e.goalWeight,1,100,1)
+ r.line={...l,...cleanLine(r.line)}
+}
+function addLinkedCondition(goal,card){
+ let r=goal.rows.find(v=>v.kind==='ref'&&v.ref===card.id)
+ if(!r){
+   r={...row('ref'),ref:card.id,weight:val(card.conditionWeight,1,100,1)}
+   goal.rows.push(r)
+ }
+ adoptGoalLine(goal,card,r)
+ return {a:goal.id,b:card.id,obj:r,ref:true}
+}
 function metrics(b,n,memo=new Map()){
  if(!n)return {value:0,complete:false,count:0,parts:[],left:0}
  if(memo.has(n))return memo.get(n)
+ if(n.type==='progress'){
+   const value=val(n.progress,0,100)/100,complete=value===1
+   const result={value,complete,count:complete?1:0,parts:[],left:complete?0:1}
+   memo.set(n,result)
+   return result
+ }
  const parts=n.rows.map(r=>{
    const ref=r.kind==='ref'?lookup(b,r.ref):null
    const linked=ref?metrics(b,ref,memo):null
    const value=linked?linked.value:r.kind==='ref'?0:r.kind==='number'?(r.total>0?Math.min(1,r.now/r.total):0):r.done?1:0
-   return {r,ref,value,complete:linked?linked.complete:value===1,label:ref?titleOf(ref):r.label.trim()||(r.kind==='ref'?'待选择关联':n.type==='list'?'未命名清单项':'未命名条件')}
+   return {r,ref,value,complete:linked?linked.complete:value===1,label:ref?titleOf(ref):r.label.trim()||(r.kind==='ref'?uiText('待选择关联'):n.type==='list'?uiText('未命名清单项'):uiText('未命名条件'))}
  })
  const count=parts.filter(t=>t.complete).length
  const complete=count>0&&count===parts.length
@@ -58,10 +107,10 @@ function metrics(b,n,memo=new Map()){
  return out
 }
 function gapLabel(p){
- if(p.complete)return '已完成'
- if(p.r.kind==='number')return p.r.total>0?'还差 '+fmt(Math.max(0,p.r.total-p.r.now))+p.r.unit:'请设置目标值'
- if(p.r.kind==='ref')return '还差 '+ratioStr(1-p.value)
- return '未完成'
+ if(p.complete)return uiText('已完成')
+ if(p.r.kind==='number')return p.r.total>0?`${uiText('还差')} `+fmt(Math.max(0,p.r.total-p.r.now))+p.r.unit:uiText('请设置目标值')
+ if(p.r.kind==='ref')return `${uiText('还差')} `+ratioStr(1-p.value)
+ return uiText('未完成')
 }
 function migrateNote(n){
  if(!['plain','note','pen'].includes(n.type)&&n.text){
@@ -101,13 +150,14 @@ function importedLine(e){
 }
 function importedEdge(e){
  const out={a:e.a,b:e.b,...importedLine(e)}
+ if(e.goalWeight!=null)out.goalWeight=val(e.goalWeight,1,100,1)
  if(Array.isArray(e.parallel))out.parallel=e.parallel.map(x=>({...importedLine(x),reverse:!!x?.reverse}))
  return out
 }
 function imported(raw){
  if(raw.app!=='diejing'||raw.version!==1||!Array.isArray(raw.boards)||!raw.boards.length)throw Error()
  const boards=raw.boards.map(src=>{
-   const b=fresh(String(src.title||'未命名画布'))
+   const b=fresh(String(src.title||uiText('未命名画布')))
    const v=src.view||{}
    Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,VIEW_EPS,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
    const ids=new Set()
@@ -136,6 +186,10 @@ function imported(raw){
      }
      n.box=t.box||null;n.folded=!!t.folded;n.openInBox=!!t.openInBox
      n.progress=val(t.progress,0,100)
+     if(n.type==='progress'&&meterSegments(t.segments)){
+       n.segments=t.segments
+       if(!t.conditionOf)snapMeter(n)
+     }
      n.conditionOf=typeof t.conditionOf==='string'?t.conditionOf:null
      if(t.conditionNow!=null)n.conditionNow=num(t.conditionNow)
      if(t.conditionWeight!=null)n.conditionWeight=val(t.conditionWeight,1,100,1)
@@ -199,7 +253,7 @@ function imported(raw){
      for(const r of n.rows)if(r.kind==='ref'){
        const dest=lookup(b,r.ref)
        if(!dest){r.ref='';continue}
-       if(!['goal','list'].includes(dest.type)||depends(b,dest,n.id))throw Error()
+       if(!['goal','list','progress'].includes(dest.type)||depends(b,dest,n.id))throw Error()
      }
    }
    b.edges=src.edges.filter(e=>ids.has(e.a)&&ids.has(e.b)&&e.a!==e.b).map(importedEdge)
@@ -228,6 +282,7 @@ function imported(raw){
 function cleanLine(raw){
  const l=raw||{},out={}
 
+ if(typeof l.caption==='string'&&l.caption.trim())out.caption=l.caption.trim().replace(/[\r\n]+/g,' ')
  for(const [key,values] of Object.entries({direction:['forward','reverse','both','none'],pattern:['solid','dash','dot'],route:['curve','straight','elbow']})){
    if(values.includes(l[key]))out[key]=l[key]
  }

@@ -40,7 +40,7 @@ function attachContacts(surface,start,move,end){
      if(down){
        const target=t.target.closest?t.target:t.target.parentElement
        if(!surface.contains(target)||!ready||document.body.classList.contains('customizing'))continue
-       if(mode==='select'&&!owned.size&&target.closest('button,a,input,select,textarea,[contenteditable=true],[contenteditable="plaintext-only"],[data-a]'))continue
+       if(mode==='select'&&!owned.size&&!target.closest('[data-wire]')&&target.closest('button,a,input,select,textarea,[contenteditable=true],[contenteditable="plaintext-only"],[data-a]'))continue
        if(owned.size>=2)continue
        owned.set(id,target)
        if(editor&&!editor.el.contains(target))finishInline()
@@ -63,6 +63,39 @@ function attachContacts(surface,start,move,end){
    pending.clear();owned.clear()
    for(const id of Array.from(pointers.keys()))end({type:'pointercancel',pointerId:id})
  })
+}
+
+// The content cutoff also applies in 2D. Input follows the displayed 3D
+// projection independently, including view switches at an unchanged scale.
+function syncPreviewInput(locked){
+ if(cards.inert===locked)return
+ if(locked){
+   cancelHold();dismissContext();lastTap={time:0};secondTap=null
+   if(editor)finishInline(false,true)
+   if(memoStrip)closeMemo('leave')
+   closeWireCaption()
+   if(panel==='edit'||panel==='line')closePanel(false)
+   if(mode!=='select'){
+     mode='select';source='';wirePoint=null;$('#stroke').replaceChildren()
+     highlight()
+   }
+   wireFocus=''
+ }
+ cards.inert=locked
+ $('#area').toggleAttribute('data-preview-only',locked)
+ if(wirePlane)wirePlane.layer.inert=locked
+ if(!customLayout)toolsState()
+}
+// A selection is actionable in the overview without enabling direct card hits.
+const previewActions=new Set(['undo','redo','in','out','resetzoom','fit','spin','flip','stop','close','cancel','dismiss',
+ 'boards','manageBoards','switchBoard','upBoard','newboard','rename','dupboard','delboard','eraseBoard','dismissBoard',
+ 'search','overview','filter','moreEntries','preferences','photoSettings','help','storage','export','exportOne',
+ 'finishUI','editReset'])
+function previewAllows(act,el){
+ if(previewActions.has(act))return true
+ if(act==='duplicate'||act==='delete')return selected.size>0&&!panel&&!gesture&&!customLayout
+ if(['detachBoard','deleteBoardDirect','unpackBoard'].includes(act))return !!el?.closest('#menu.boardExit')
+ return panel==='preferences'&&el&&drawer.contains(el)&&!['image','file','byDepth'].includes(act)
 }
 
 // A marquee never changes the board or camera. Hit-test projected bounds once
@@ -209,7 +242,7 @@ function cancelBox(g,keepContact=false){
  flushPictures()
 }
 function selectAllCards(){
- if(!ready||switching||atlas||customLayout)return
+ if(!ready||switching||atlas||customLayout||spatialPreview())return
  if(gesture?.type==='box')cancelBox(gesture)
  if(gesture)return
  dismissContext();endTyping();stopFly();stopOrbit();cancelHold()
@@ -219,7 +252,7 @@ function selectAllCards(){
  try{selected=new Set(b.items.filter(visibleItem).map(n=>n.id))}finally{layoutIndex=oldIndex}
  lastField=null;secondTap=null;lastTap={time:0}
  highlight();toolsState()
- if(!selected.size)toast('当前画布没有可选卡片')
+ if(!selected.size)toast(uiText('当前画布没有可选卡片'))
 }
 function commitBox(g,p){
  $('#marquee').hidden=true;lastTap={time:0};secondTap=null

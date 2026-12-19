@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,sync_playwright,wait
 import sys
 def run(pw,m):
@@ -11,7 +10,7 @@ def run(pw,m):
   node.tap() if m else node.click()
   p.wait_for_timeout(90)
  def snap(name):
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/'+name+'.png',scale='css')
+  if m and 'extracted' not in sys.argv[1]:p.screenshot(path='qa104p27/'+name+'.png',scale='css')
  def board(name):
   ev('createBoardAt()')
   p.keyboard.insert_text(name);p.keyboard.press('Enter')

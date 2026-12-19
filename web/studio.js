@@ -26,25 +26,27 @@ function syncViewEffects(){
  if(d.cardGlass!==String(tinted))d.cardGlass=tinted
  if(d.performance3d!==String(three&&fast))d.performance3d=three&&fast
 }
-const glassLabels={glass:'液态玻璃',cardGlass:'2D 卡片液态玻璃',glass3D:'3D 卡片液态玻璃'}
+let glassLabels
+bindLanguage(()=>{glassLabels={glass:uiText('液态玻璃'),cardGlass:uiText('2D 卡片液态玻璃'),glass3D:uiText('3D 卡片液态玻璃')}})
 function labSettings(p,toggle){
- return `<section data-page="labs"><h3>实验性功能</h3>
+ return `<section data-page="labs"><h3>${uiText('实验性功能')}</h3>
+ ${toggle('performanceGlobal',uiText('全局性能模式'),p.performanceGlobal)}
+ <p class="tiny spatialHelp">${uiText('默认开启。2D 和 3D 卡片使用直角、关闭阴影，环绕时简化网格和卡片侧面。')}</p>
  ${toggle('glass',glassLabels.glass,p.glass)}
- <p class="tiny spatialHelp">为工具栏、菜单和面板添加半透明底色与玻璃高光。开启后可能出现卡顿。</p>
  ${glassSetting(p)}
- ${!p.contrast&&p.glass?toggle('cardGlass',glassLabels.cardGlass,p.cardGlass)+toggle('glass3D',glassLabels.glass3D,p.glass3D)+
- '<p class="tiny spatialHelp">卡片越多，拖动和缩放时越容易卡顿。</p>':''}</section>`
+ ${!p.contrast&&p.glass?toggle('cardGlass',glassLabels.cardGlass,p.cardGlass)+toggle('glass3D',glassLabels.glass3D,p.glass3D):''}</section>`
 }
 function motionControl(p){
  if(!p.motion)return ''
- return `<label class="prefSlider" data-rate><span>动画速率</span><input type="range" step=".25" data-pref="motionRate" aria-label="动画速率" min=".5" max="3" value="${p.motionRate}"><small id="pref-motionRate">${motionLabel(p.motionRate)}</small></label>`
+ return `<label class="prefSlider" data-rate><span>${uiText('动画速率')}</span><input type="range" step=".25" data-pref="motionRate" aria-label="${uiText('动画速率')}" min=".5" max="3" value="${p.motionRate}"><small id="pref-motionRate">${motionLabel(p.motionRate)}</small></label>`
 }
 
 function applyPrefs(){
  const p=data.prefs||{}
- data.prefs={...appearance(p),autoFile:p.autoFile!==false,theme:p.theme==='dark'?'dark':'light',glassOptIn:true,glass:p.glassOptIn===true&&p.glass===true,motion:p.motion!==false,
-   minZoom:Math.round(val(p.minZoom,1,100,20)),autoZoomFloor:p.autoZoomFloor===true,
-   loadPhotosOnStartup:p.loadPhotosOnStartup!==false,imagePlaceholders:p.imagePlaceholders===true,capacityV2:true,cardCapacity:capValue(!p.capacityV2&&p.cardCapacity===200?150:p.cardCapacity),crowdReminderAt:Math.round(val(p.crowdReminderAt,1,10000,30)),
+ data.prefs={...appearance(p),language:uiPreference(p.language??uiChoice),autoFile:p.autoFile!==false,theme:p.theme==='dark'?'dark':'light',glassOptIn:true,glass:p.glassOptIn===true&&p.glass===true,motion:p.motion!==false,
+   minZoom:Math.round(val(p.minZoom,1,100,20)),adaptiveZoomV1:true,
+   autoZoomFloor:p.adaptiveZoomV1?p.autoZoomFloor!==false:p.autoZoomFloor===true||p.minZoom==null||p.minZoom===20,
+   loadPhotosOnStartup:p.loadPhotosOnStartup!==false,imagePlaceholders:p.imagePlaceholders===true,capacityV2:true,cardCapacity:capValue(!p.capacityV2&&p.cardCapacity===200?150:p.cardCapacity),
    cardGlass:p.glassOptIn===true&&p.cardGlass===true,glass3D:p.glassOptIn===true&&p.glass3D===true,
    performanceGlobal:p.performanceGlobal!==false,performance2D:p.performanceGlobal!==false,performance3D:p.performanceGlobal!==false,
    motionRate:Math.round(val(p.motionRate,.5,3,1.5)*4)/4,weight:val(p.weight,1,16,3),speed:val(p.speed,4,36,16)}
@@ -55,18 +57,15 @@ function applyPrefs(){
  d.contrast=prefs().contrast;d.material=prefs().material;d.theme=prefs().theme;d.motion=prefs().motion
  $('meta[name=theme-color]').content=darkMode()?'#151515':'#ffffff'
  try{localStorage.setItem('diejing.theme',d.theme)}catch{}
+ if(data.prefs.language!==uiChoice)setLanguage(data.prefs.language)
  applyDesign()
 }
-function setPref(k,x,live=false,confirmed=false){
+function setPref(k,x,live=false){
  const p=prefs(),v=b.view
  if(['performance2D','performance3D'].includes(k))return
- if(Object.prototype.hasOwnProperty.call(glassLabels,k)&&!p[k]&&!confirmed){
-   if(p.contrast){toast('请先在外观中关闭高对比度');return}
+ if(Object.prototype.hasOwnProperty.call(glassLabels,k)&&!p[k]){
+   if(p.contrast){toast(uiText('请先在外观中关闭高对比度'));return}
    if(k!=='glass'&&!p.glass)return
-   showModal('开启'+glassLabels[k]+'？','<p>液态玻璃会增加图形处理负担，拖动、缩放或旋转画布时可能出现卡顿。可随时在「设置 → 实验性功能」中关闭。</p>',()=>{
-     if(!prefs()[k])setPref(k,x,false,true)
-   },'仍然开启')
-   return
  }
  if(k==='loadPhotosOnStartup'){
    p.loadPhotosOnStartup=!p.loadPhotosOnStartup
@@ -88,12 +87,6 @@ function setPref(k,x,live=false,confirmed=false){
    if(stat)stat.textContent=capLabel()
    if(p.cardCapacity!==before)save()
    return
- }
- if(k==='crowdReminderAt'){
-   p.crowdReminderAt=Math.round(val(x,1,10000,p.crowdReminderAt||30))
-   const input=$('#crowdReminderAt')
-   if(input)input.value=p.crowdReminderAt
-   save();return
  }
  if(k==='minZoom'||k==='autoZoomFloor'){
    endFit();manualFitFloor=null
@@ -124,7 +117,7 @@ function setPref(k,x,live=false,confirmed=false){
  else p[k]=+x
  // View-independent controls must not invalidate every card's font,
  // resize the dock or synchronously serialize the entire current sheet.
- const uiOnly=['motion','labels','stepResize','snap','dockGuard','speed','weight','crowdReminderAt'].includes(k)
+ const uiOnly=['motion','labels','stepResize','snap','dockGuard','speed','weight'].includes(k)
  if(uiOnly){
    if(k==='motion')document.documentElement.dataset.motion=p.motion
    if(k==='labels'){document.documentElement.dataset.labels=p.labels;updateLayout()}
@@ -153,46 +146,43 @@ function paintPrefs(){
  const toggle=(k,t,on)=>`<button class="switchRow" role="switch" aria-checked="${on}" data-a="pref" data-key="${k}"><span>${t}</span><i></i></button>`
  const slider=(k,t,min,max,n)=>`<label class="prefSlider"><span>${t}</span><input type="range" step="${k==='cardLimit'?100:1}" data-pref="${k}" aria-label="${t}" min="${min}" max="${max}" value="${n}"><small id="pref-${k}">${n}${k==='speed'?'°/s':' px'}</small></label>`
  const command=(act,icon,t)=>action(act,icon,t,'settingAction')
- drawer.innerHTML=`<div id="panelHead" class="spread"><div class="line"><h2>设置</h2></div>${btn('close','close','关闭')}</div>
+ drawer.innerHTML=`<div id="panelHead" class="spread"><div class="line"><h2>${uiText('设置')}</h2></div>${btn('close','close',uiText('关闭'))}</div>
  ${prefTabs()}<div id="panelBody" class="settingsBody">
- <section data-page="look"><h3>外观</h3><div class="themes">${theme('light','sun','浅色模式')}${theme('dark','moon','深色模式')}</div><div class="prefRows">${toggle('contrast','高对比度',p.contrast)}${toggle('motion','过渡动画',p.motion)}${motionControl(p)}</div>
- ${toggle('performanceGlobal','全局性能模式',p.performanceGlobal)}
- <p class="tiny spatialHelp">开启后，所有画布的 2D 和 3D 卡片使用直角并关闭阴影，旋转时简化网格和侧面。</p></section>
+ <section data-page="look">${languagePicker()}<h3>${uiText('外观')}</h3><div class="themes">${theme('light','sun',uiText('浅色模式'))}${theme('dark','moon',uiText('深色模式'))}</div><div class="prefRows">${toggle('contrast',uiText('高对比度'),p.contrast)}${toggle('motion',uiText('过渡动画'),p.motion)}${motionControl(p)}</div></section>
  ${appearancePanel(p,toggle,slider)}
- <section data-page="canvas"><h3>画布容量</h3>${capacitySettings(toggle)}<h3>画布缩放</h3>
- <label class="prefSlider"><span>最小缩放</span><input type="range" min="1" max="100" step="1" data-pref="minZoom" aria-label="最小缩放" value="${p.minZoom}"><small id="pref-minZoom">${p.minZoom}%</small></label>
- <p class="tiny">2D 和 3D 缩放低于 5% 时只显示卡片轮廓和关系线。放大到 5% 后恢复卡片内容。</p>
- ${toggle('autoZoomFloor','自动降低缩放下限',p.autoZoomFloor)}
- <p class="tiny">开启后，最小缩放会随画布内容降低。已缩到下限时，拖出边界的卡片会在松手后自动纳入视图。点击右下角总览可临时突破下限，再点一次进入只读缩略图。</p>
- <h3>画布与批注</h3>${toggle('grid','显示网格',v.grid)}${toggle('snap','对齐背景网格',p.snap)}
- ${toggle('stepResize','分档缩放',p.stepResize)}
- <label class="stepBlock" ${p.stepResize?'':'hidden'}><span>每档像素</span><span class="stepField"><input id="resizeStep" type="number" min="1" max="6000" step="1" inputmode="numeric" value="${p.resizeStep}" aria-label="每档像素"><span>px</span></span></label>
- ${slider('cardLimit','卡片单边上限',600,6000,p.cardLimit)}
- <p class="tiny">拖动右下角时按设定步长吸附，关闭后可自由调整。网格对齐只影响卡片位置。</p>${toggle('imageNames','显示图片名称',p.imageNames)}${toggle('marks','显示批注卡片',!b.hideMarks)}${slider('weight','笔触粗细',1,16,p.weight)}</section>
- <section data-page="canvas"><h3>3D 视图</h3>
- <label class="stepBlock"><span>卡顿提醒</span><span class="stepField"><input id="crowdReminderAt" type="number" min="1" max="10000" step="1" inputmode="numeric" enterkeyhint="done" value="${p.crowdReminderAt}" aria-label="3D 卡顿提醒卡片数"><span>张</span></span></label>
- <p class="tiny">当前画布有 ${sceneCardCount} 张卡片。达到设定数量后，切换到 3D 时会提醒你可能出现卡顿。</p>
- ${toggle('backs','显示卡片背面',backsOn(v))}${toggle('front','卡片始终正对视线',v.front)}<p class="tiny">${backsOn(v)?'转到背面可查看标题和进度，点击三维球的 Z 轴回到正面。':v.front?'卡片将始终朝向你。开启「显示卡片背面」后会取消正面锁定。':'环绕时保留卡片正面的可读角度。'}</p>${slider('gap','层间距',12,360,v.gap)}${slider('speed','环绕速度',4,36,p.speed)}${slider('thickness','卡片厚度',4,52,p.thickness)}
- <div class="settingsGrid">${command('byDepth','cube','按关联分层')}</div></section>
- <section data-page="files"><h3>当前画布</h3>
- ${toggle('autoFile','自动保存文件',p.autoFile)}
- <p class="tiny">编辑会自动保存。开启后，停止编辑约 2 秒会更新本画布的独立 JSON 存档。存档位于应用私有空间，卸载前请导出。</p>
+ <section data-page="canvas"><h3>${uiText('画布容量')}</h3>${capacitySettings(toggle)}<h3>${uiText('画布缩放')}</h3>
+ <label class="prefSlider"><span>${uiText('常规最小缩放')}</span><input type="range" min="1" max="100" step="1" data-pref="minZoom" aria-label="${uiText('最小缩放')}" value="${p.minZoom}"><small id="pref-minZoom">${p.minZoom}%</small></label>
+ <p class="tiny">${uiText('2D 和 3D 缩放低于')} ${CARD_CONTENT_LABEL} ${uiText('时只显示卡片轮廓和关系线。放大到')} ${CARD_CONTENT_LABEL} ${uiText('后恢复卡片内容。3D 预览时单指平移，长按拖动框选，拖动三维球环绕。框选后可直接复制或删除。')}</p>
+ ${toggle('autoZoomFloor',uiText('自动降低缩放下限'),p.autoZoomFloor)}
+ <p class="tiny">${uiText('默认开启。2D 和 3D 缩到常规下限时，如果卡片还没显示全，可以继续缩小。已缩到下限时，拖出边界的卡片会在松手后自动纳入视图。点击右下角总览可临时突破下限，再点一次进入只读缩略图。')}</p>
+ <h3>${uiText('画布与批注')}</h3>${toggle('grid',uiText('显示网格'),v.grid)}${toggle('snap',uiText('对齐背景网格'),p.snap)}
+ ${toggle('stepResize',uiText('分档缩放'),p.stepResize)}
+ <label class="stepBlock" ${p.stepResize?'':'hidden'}><span>${uiText('每档像素')}</span><span class="stepField"><input id="resizeStep" type="number" min="1" max="6000" step="1" inputmode="numeric" value="${p.resizeStep}" aria-label="${uiText('每档像素')}"><span>px</span></span></label>
+ ${slider('cardLimit',uiText('卡片单边上限'),600,6000,p.cardLimit)}
+ <p class="tiny">${uiText('拖动右下角时按设定步长吸附，关闭后可自由调整。网格对齐只影响卡片位置。')}</p>${toggle('imageNames',uiText('显示图片名称'),p.imageNames)}${toggle('marks',uiText('显示批注卡片'),!b.hideMarks)}${slider('weight',uiText('笔触粗细'),1,16,p.weight)}</section>
+ <section data-page="canvas"><h3>${uiText('3D 视图')}</h3>
+ ${toggle('backs',uiText('显示卡片背面'),backsOn(v))}${toggle('front',uiText('卡片始终正对视线'),v.front)}<p class="tiny">${backsOn(v)?uiText('转到背面可查看标题和进度，点击三维球的 Z 轴回到正面。'):v.front?uiText('卡片将始终朝向你。开启「显示卡片背面」后会取消正面锁定。'):uiText('环绕时保留卡片正面的可读角度。')}</p>${slider('gap',uiText('层间距'),12,360,v.gap)}${slider('speed',uiText('环绕速度'),4,36,p.speed)}${slider('thickness',uiText('卡片厚度'),4,52,p.thickness)}
+ <div class="settingsGrid">${command('byDepth','cube',uiText('按关联分层'))}</div></section>
+ <section data-page="files"><h3>${uiText('当前画布')}</h3>
+ ${toggle('autoFile',uiText('自动保存文件'),p.autoFile)}
+ <p class="tiny">${uiText('编辑会自动保存。开启后，停止编辑约 2 秒会更新本画布的独立 JSON 存档。存档位于应用私有空间，卸载前请导出。')}</p>
  <p class="tiny" id="fileStatus">${esc(fileStatus)}</p>
- <div class="settingsGrid">${command('exportOne','export','导出当前画布') }${command('restoreAuto','undo','从存档恢复')}</div>
- <h3>文件与数据</h3><div class="settingsGrid">${command('image','image','导入图片')}${command('file','file','添加文件')}${command('import','import','导入备份')}${command('export','export','导出全部画布')}${command('storage','saved','存储状态')}${command('help','note','操作指南')}</div></section>
+ <div class="settingsGrid">${command('exportOne','export',uiText('导出当前画布')) }${command('restoreAuto','undo',uiText('从存档恢复'))}</div>
+ <h3>${uiText('文件与数据')}</h3><div class="settingsGrid">${command('image','image',uiText('导入图片'))}${command('file','file',uiText('添加文件'))}${command('import','import',uiText('导入备份'))}${command('export','export',uiText('导出全部画布'))}${command('storage','saved',uiText('存储状态'))}${command('help','note',uiText('操作指南'))}</div></section>
  ${labSettings(p,toggle)}
- </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}重置所有设置</button><span class="tiny">1.0.4</span>${action('close','check','完成','primary')}</div>`
+ </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}${uiText('重置所有设置')}</button><span class="tiny">1.1.0</span>${action('close','check',uiText('完成'),'primary')}</div>`
  for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==settingPage
 }
-const shapeBrushes=[
- ['arrow','箭头'],
- ['line','直线'],
- ['rect','矩形'],
- ['ellipse','椭圆'],
- ['triangle','三角形'],
- ['diamond','菱形'],
- ['doubleArrow','双向箭头']
-]
+let shapeBrushes
+bindLanguage(()=>{shapeBrushes=[
+ ['arrow',uiText('箭头')],
+ ['line',uiText('直线')],
+ ['rect',uiText('矩形')],
+ ['ellipse',uiText('椭圆')],
+ ['triangle',uiText('三角形')],
+ ['diamond',uiText('菱形')],
+ ['doubleArrow',uiText('双向箭头')]
+]})
 const isShapeBrush=k=>shapeBrushes.some(([key])=>key===k)
 function showShapes(button){
  const rows=shapeBrushes.map(([k,title])=>item('drawKind','ink'+k,title,`data-kind="${k}" aria-pressed="${brush===k}"`)).join('')
@@ -204,9 +194,9 @@ function showShapes(button){
 function brushControls(){
  const shape=shapeBrushes.find(([k])=>k===brush)
  const draw=(k,i,t)=>btn('drawKind',i,t,'iconbtn '+(brush===k?'active':''),`data-kind="${k}" aria-pressed="${brush===k}"`)
- return '<div class="brushPick">'+draw('pen','pen','画笔')+draw('marker','marker','荧光笔')+
-   btn('shapes','ink'+(shape?.[0]||'arrow'),'形状'+(shape?' · '+shape[1]:''),'iconbtn shapePick '+(shape?'active':''),`aria-haspopup="true" aria-pressed="${!!shape}"`)+
-   draw('text','text','文字批注')+draw('erase','eraser','橡皮擦')+split+btn('undo','undo','撤销批注')+btn('redo','redo','重做批注')+'</div>'
+ return '<div class="brushPick">'+draw('pen','pen',uiText('画笔'))+draw('marker','marker',uiText('荧光笔'))+
+   btn('shapes','ink'+(shape?.[0]||'arrow'),uiText('形状')+(shape?' · '+shape[1]:''),'iconbtn shapePick '+(shape?'active':''),`aria-haspopup="true" aria-pressed="${!!shape}"`)+
+   draw('text','text',uiText('文字批注'))+draw('erase','eraser',uiText('橡皮擦'))+split+btn('undo','undo',uiText('撤销批注'))+btn('redo','redo',uiText('重做批注'))+'</div>'
 }
 // The preview and the saved vector stroke share exactly the same samples.
 function shapePoints(kind,a,b,line){
@@ -351,7 +341,7 @@ function hitCard(p,except='',allowPen=false){
 }
 
 function penBody(n){
- if(n.kind==='text')return `<div class="textInk" style="font-size:${clamp(n.line,10,150)}px"><i title="移动批注">${ic('dragInk',16)}</i>${writable('text',n.text,'输入批注')}</div>`+grip
+ if(n.kind==='text')return `<div class="textInk" style="font-size:${clamp(n.line,10,150)}px"><i title="${uiText('移动批注')}">${ic('dragInk',16)}</i>${writable('text',n.text,uiText('输入批注'))}</div>`+grip
  const pts=n.paths.map(p=>p.join(',')).join(' ')
  return `<svg class="freeInk" width="100%" height="100%" viewBox="0 0 ${n.pathW||n.w} ${n.pathH||n.h}" preserveAspectRatio="none">
  <polyline points="${pts}" fill="none" stroke="transparent" stroke-width="${Math.max(n.line+10,16)}" stroke-linecap="round" stroke-linejoin="round"/>
@@ -454,7 +444,7 @@ function finishStroke(g,p){
    for(const sample of g.points){
      const q=plane.local(sample),check=plane.screen(q.x,q.y)
      if(!Number.isFinite(check.x+check.y)||check.d>=cam.focal*.9||Math.hypot(check.x-sample.x,check.y-sample.y)>1){
-       toast('当前视角接近侧面，请稍微转动画布后再批注');return
+       toast(uiText('当前视角接近侧面，请稍微转动画布后再批注'));return
      }
      pts.push([q.x+x,q.y+y])
    }

@@ -8,8 +8,10 @@ const families={
  mono:'ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,monospace',
  local:'"Diejing Local",sans-serif'
 }
-const fontNames={sans:'系统黑体',serif:'宋体 / 衬线',rounded:'圆体',mono:'等宽字体',local:'导入的字体'}
-const zones={toolbar:'创作工具栏',history:'撤销与重做',viewtools:'缩放工具',flip:'视图切换',orbitPod:'三维球与播放',selection:'卡片操作栏',modebar:'批注工具栏',multiTools:'多选操作'}
+let fontNames
+bindLanguage(()=>{fontNames={sans:uiText('系统黑体'),serif:uiText('宋体 / 衬线'),rounded:uiText('圆体'),mono:uiText('等宽字体'),local:uiText('导入的字体')}})
+let zones
+bindLanguage(()=>{zones={toolbar:uiText('创作工具栏'),history:uiText('撤销与重做'),viewtools:uiText('缩放工具'),flip:uiText('视图切换'),orbitPod:uiText('三维球与播放'),selection:uiText('卡片操作栏'),modebar:uiText('批注工具栏'),multiTools:uiText('多选操作')}})
 const safeColor=v=>/^#[0-9a-f]{6}$/i.test(v)?v:''
 function appearance(p){
  // The ball and transport now share the saved sphere location.
@@ -40,7 +42,7 @@ function applyDesign(){
  document.documentElement.style.setProperty('--fontCard',p.fontSize+'px')
  document.documentElement.style.setProperty('--uiFont',families[p.face])
  document.documentElement.dataset.labels=p.labels
- if(data.localFace&&loadedFace!==data.localFace.name)installFace(data.localFace).catch(()=>toast('本地字体加载失败，已使用系统字体'))
+ if(data.localFace&&loadedFace!==data.localFace.name)installFace(data.localFace).catch(()=>toast(uiText('本地字体加载失败，已使用系统字体')))
  for(const n of b.items){const el=elements.get(n.id);if(el)styleCard(n,el)}
  updateLayout()
 }
@@ -54,50 +56,50 @@ async function installFace(f){
 async function importFace(e){
  const file=e.target.files?.[0];e.target.value=''
  if(!file)return
- if(!/\.(ttf|otf|woff2?)$/i.test(file.name)||file.size>30*1024*1024){toast('请选择 30 MB 以内的 TTF、OTF、WOFF 或 WOFF2 字体');return}
+ if(!/\.(ttf|otf|woff2?)$/i.test(file.name)||file.size>30*1024*1024){toast(uiText('请选择 30 MB 以内的 TTF、OTF、WOFF 或 WOFF2 字体'));return}
  try{
    const f={data:(await readFile(file)).replace(/^data:[^,]*,/,'data:application/octet-stream;base64,'),name:file.name}
-   await installFace(f);data.localFace=f;setPref('face','local');toast('已应用字体')
- }catch{toast('无法加载该字体，请换一个字体文件')}
+   await installFace(f);data.localFace=f;setPref('face','local');toast(uiText('已应用字体'))
+ }catch{toast(uiText('无法加载该字体，请换一个字体文件'))}
 }
 function typeSelect(obj,individual){
  const pairs=Object.entries(fontNames).filter(([k])=>k!=='local'||data.localFace)
- if(individual)pairs.unshift(['','跟随全局字体'])
- return `<label class="typeSelect"><span>字体</span><select aria-label="${individual?'此卡片字体':'全局字体'}" data-typeface="${individual?'card':'all'}">${options(pairs,obj.face||'')}</select></label>`
+ if(individual)pairs.unshift(['',uiText('跟随全局字体')])
+ return `<label class="typeSelect"><span>${uiText('字体')}</span><select aria-label="${individual?uiText('此卡片字体'):uiText('全局字体')}" data-typeface="${individual?'card':'all'}">${options(pairs,obj.face||'')}</select></label>`
 }
 function paletteRows(obj,where){
  const colors=['#17191d','#f6f7fa','#8b929c','#d05f50','#ab7626','#24856b','#347ac9','#8761cc']
  return ['titleColor','textColor'].map((k,i)=>{
-   const title=i?'正文颜色':'标题颜色',x=safeColor(obj[k]),attrs=`data-where="${where}" data-key="${k}"`
-   return `<div class="inkField"><div class="spread"><span>${title}</span><label class="hexField"><input type="text" maxlength="7" spellcheck="false" aria-label="${title}色值" placeholder="自动" value="${x}" data-hex="true" ${attrs}></label></div>
-   <div class="inkPalette">${colors.map(c=>`<button data-a="paintColor" ${attrs} data-color="${c}" title="${title} ${c}" style="--pigment:${c}" aria-pressed="${c===x}"></button>`).join('')}<button data-a="paintColor" ${attrs} data-color="" class="neutral" aria-label="重置${title}">${ic('reset',15)}</button></div></div>`
+   const title=i?uiText('正文颜色'):uiText('标题颜色'),x=safeColor(obj[k]),attrs=`data-where="${where}" data-key="${k}"`
+   return `<div class="inkField"><div class="spread"><span>${title}</span><label class="hexField"><input type="text" maxlength="7" spellcheck="false" aria-label="${title}${uiText('色值')}" placeholder="${uiText('自动')}" value="${x}" data-hex="true" ${attrs}></label></div>
+   <div class="inkPalette">${colors.map(c=>`<button data-a="paintColor" ${attrs} data-color="${c}" title="${title} ${c}" style="--pigment:${c}" aria-pressed="${c===x}"></button>`).join('')}<button data-a="paintColor" ${attrs} data-color="" class="neutral" aria-label="${uiText('重置')}${title}">${ic('reset',15)}</button></div></div>`
  }).join('')
 }
 function segments(k,items,value){
  return `<div class="segments">${items.map(([v,t])=>`<button data-a="pref" data-key="${k}" data-value="${v}" aria-pressed="${v===value}">${t}</button>`).join('')}</div>`
 }
 function glassSetting(p){
- if(p.contrast)return '<p class="tiny">高对比度已开启，液态玻璃已暂停。可在「外观」中关闭高对比度。</p>'
- return p.glass?`<div class="glassChoices">${segments('material',[['frost','毛玻璃'],['clear','高透明玻璃']],p.material)}</div>`:''
+ if(p.contrast)return `<p class="tiny">${uiText('高对比度已开启，液态玻璃已暂停。可在「外观」中关闭高对比度。')}</p>`
+ return p.glass?`<div class="glassChoices">${segments('material',[['frost',uiText('毛玻璃')],['clear',uiText('高透明玻璃')]],p.material)}</div>`:''
 }
 function prefTabs(){
- return `<div class="prefTabs">${[['look','外观'],['type','字体'],['layout','布局'],['canvas','画布'],['files','数据'],['labs','实验性功能']].map(([k,s])=>`<button data-a="prefTab" data-page="${k}" aria-pressed="${settingPage===k}">${s}</button>`).join('')}</div>`
+ return `<div class="prefTabs">${[['look',uiText('外观')],['type',uiText('字体')],['layout',uiText('布局')],['canvas',uiText('画布')],['files',uiText('数据')],['labs',uiText('实验性功能')]].map(([k,s])=>`<button data-a="prefTab" data-page="${k}" aria-pressed="${settingPage===k}">${s}</button>`).join('')}</div>`
 }
 function appearancePanel(p,toggle,slider){
  const cmd=(a,i,s)=>action(a,i,s,'settingAction')
  const z=(key,label,on,prefix='zone')=>`<button class="zoneToggle" role="switch" aria-checked="${on}" data-a="${prefix}" data-key="${key}">${ic(on?'check':'plus',15)}${label}</button>`
- return `<section data-page="type"><h3>全局字体</h3>${typeSelect(p,false)}${slider('fontSize','卡片字号',12,23,p.fontSize)}
- <div class="settingsGrid">${cmd('importFont','import','导入字体')}${data.localFace?cmd('removeFont','close','移除字体'):''}</div><p class="tiny">${data.localFace?esc(data.localFace.name):'支持 TTF、OTF、WOFF、WOFF2，实际字形取决于设备。'}</p>
- <h3>默认文字颜色</h3>${paletteRows(p,'all')}<p class="tiny">${p.contrast?'高对比度已开启，关闭后恢复自选颜色。':'支持六位十六进制色值。长按或右键点击卡片可单独调整。'}</p></section>
- <section data-page="layout"><h3>界面布局</h3>${toggle('dockGuard','任务栏防误触',p.dockGuard)}
- <p class="tiny">触屏点一次选中工具，再点一次执行。拖到画布可直接创建。</p>
- <div class="settingsGrid">${cmd('arrangeUI','panels','自定义界面')}${cmd('resetUI','reset','恢复默认布局')}</div>
- <h3>显示组件</h3><div class="settingsGrid">${Object.entries(zones).map(([k,v])=>z(k,v,!p.hidden[k])).join('')}</div>
- <div class="toolHeading"><h3>任务栏顺序</h3><button data-a="resetToolOrder" class="textbtn">${ic('reset',15)}恢复顺序</button></div>
- ${toggle('labels','显示工具文字',p.labels)}
- <p class="tiny">拖动左侧手柄或用上下按钮排序。点眼睛可隐藏工具。屏幕放不下的工具和已隐藏的工具都在「插入」中。</p>
+ return `<section data-page="type"><h3>${uiText('全局字体')}</h3>${typeSelect(p,false)}${slider('fontSize',uiText('卡片字号'),12,23,p.fontSize)}
+ <div class="settingsGrid">${cmd('importFont','import',uiText('导入字体'))}${data.localFace?cmd('removeFont','close',uiText('移除字体')):''}</div><p class="tiny">${data.localFace?esc(data.localFace.name):uiText('支持 TTF、OTF、WOFF、WOFF2，实际字形取决于设备。')}</p>
+ <h3>${uiText('默认文字颜色')}</h3>${paletteRows(p,'all')}<p class="tiny">${p.contrast?uiText('高对比度已开启，关闭后恢复自选颜色。'):uiText('支持六位十六进制色值。长按或右键点击卡片可单独调整。')}</p></section>
+ <section data-page="layout"><h3>${uiText('界面布局')}</h3>${toggle('dockGuard',uiText('任务栏防误触'),p.dockGuard)}
+ <p class="tiny">${uiText('触屏点一次选中工具，再点一次执行。拖到画布可直接创建。')}</p>
+ <div class="settingsGrid">${cmd('arrangeUI','panels',uiText('自定义界面'))}${cmd('resetUI','reset',uiText('恢复默认布局'))}</div>
+ <h3>${uiText('显示组件')}</h3><div class="settingsGrid">${Object.entries(zones).map(([k,v])=>z(k,v,!p.hidden[k])).join('')}</div>
+ <div class="toolHeading"><h3>${uiText('任务栏顺序')}</h3><button data-a="resetToolOrder" class="textbtn">${ic('reset',15)}${uiText('恢复顺序')}</button></div>
+ ${toggle('labels',uiText('显示工具文字'),p.labels)}
+ <p class="tiny">${uiText('拖动左侧手柄或用上下按钮排序。点眼睛可隐藏工具。屏幕放不下的工具和已隐藏的工具都在「插入」中。')}</p>
  ${toolOrderSettings(p)}
- <p class="tiny">拖动组件调整位置，点选按钮可单独调整大小和排列方向。横屏和竖屏分别保存。</p></section>`
+ <p class="tiny">${uiText('拖动组件调整位置，点选按钮可单独调整大小和排列方向。横屏和竖屏分别保存。')}</p></section>`
 }
 function setColor(where,key,c){
  if(!['titleColor','textColor'].includes(key))return
@@ -112,10 +114,6 @@ function handleSettingInput(el,finish){
    if(finish)setPref('cardCapacity',el.value)
    return true
  }
- if(el.id==='crowdReminderAt'){
-   if(finish)setPref('crowdReminderAt',el.value===''?prefs().crowdReminderAt:el.value)
-   return true
- }
  if(el.id==='resizeStep'){
    if(finish){
      const next=el.value===''?prefs().resizeStep:Math.round(val(el.value,1,6000,prefs().resizeStep))
@@ -126,7 +124,7 @@ function handleSettingInput(el,finish){
  if(el.dataset.hex){
    if(finish){
      const v=el.value.trim().replace(/^#?/,'#')
-     if(v!=='#'&&!safeColor(v)){toast('请输入六位颜色值');return true}
+     if(v!=='#'&&!safeColor(v)){toast(uiText('请输入六位颜色值'));return true}
      setColor(el.dataset.where,el.dataset.key,v)
    }
    return true
@@ -143,23 +141,29 @@ function handleSettingInput(el,finish){
 }
 function progressControl(n,index,value){
  const v=clamp(+value||0,0,100),text=ratioStr(v/100)
- if(n.type!=='progress'||index!==-1)return `<div class="fixedProgress" role="progressbar" aria-valuenow="${v}" aria-label="条件进度">${progress({value:v/100})}<output>${text}</output></div>`
- return `<div class="progressControl"><input data-id="${n.id}" data-meter="-1" aria-label="手动进度" type="range" min="0" max="100" step="0.1" value="${v}" style="--filled:${v}%"><output>${text}</output></div>`
-}
-function goalControls(n,m){
- return m.parts.some(p=>p.r.kind==='number')?'':action('numericProgress','progress','添加数值条件','textbtn makeMeter',`data-id="${n.id}"`)
+ if(n.type!=='progress'||index!==-1)return `<div class="fixedProgress" role="progressbar" aria-valuenow="${v}" aria-label="${uiText('条件进度')}">${progress({value:v/100})}<output>${text}</output></div>`
+ const count=meterSegments(n.segments),tick=count?meterTick(v,count):v
+ const verbal=count?` aria-valuetext="${tick}/${count}"`:''
+ return `<div class="progressControl"><input data-id="${n.id}" data-meter="-1" aria-label="${uiText('手动进度')}" type="range" min="0" max="${count||100}" step="${count?1:0.1}" value="${tick}"${verbal} style="--filled:${v}%"><output>${text}</output></div>`
 }
 function updateMeter(el,finish){
  const n=here(el.dataset.id)
  if(!n||n.type!=='progress'||el.dataset.meter!=='-1')return
  if(!finish){
    if(!el._held){remember();el._held=true}
-   n.progress=clamp(+el.value||0,0,100)
+   const count=meterSegments(n.segments)
+   const tick=count?Math.round(val(el.value,0,count)):0
+   n.progress=count?100*tick/count:val(el.value,0,100)
+   if(count)el.setAttribute('aria-valuetext',tick+'/'+count)
+   refreshMeterGoals(n,el)
    el.style.setProperty('--filled',n.progress+'%');el.nextElementSibling.textContent=ratioStr(n.progress/100)
    refreshCharts(n)
    if(!el._save)el._save=setTimeout(()=>{save();el._save=0},220)
  }else{
-   clearTimeout(el._save);el._held=false;renderCards();save()
+   clearTimeout(el._save);el._save=0;el._held=false;el._goals=null
+   renderCards()
+   if(panel==='overview')renderPanel(true)
+   save()
  }
 }
 
@@ -169,13 +173,13 @@ function setUiHidden(el,hidden){
 function syncMultiBar(){
  const el=$('#multiTools')
  if(!el)return
- setUiHidden(el,!!panel||mode!=='select'||selected.size<2)
+ setUiHidden(el,!!panel||mode!=='select'||selected.size<(spatialPreview()?1:2))
  if(el.hidden)return
  const count=el.querySelector('.multiCount')
  if(!count)el.innerHTML=multiControls(selected.size)
- else if(count.textContent!==selected.size+' 项'){
-   count.textContent=selected.size+' 项'
-   count.setAttribute('aria-label','已选 '+selected.size+' 项')
+ else if(count.textContent!==selected.size+` ${uiText('项')}`){
+   count.textContent=selected.size+` ${uiText('项')}`
+   count.setAttribute('aria-label',`${uiText('已选')} `+selected.size+` ${uiText('项')}`)
  }
 }
 // A marquee changes only the selection. Preserve the existing toolbar, sphere
@@ -184,7 +188,7 @@ function showMultiSelection(){
  lastToolbarState=null
  const restoreToolbar=toolbar.hidden
  selectionBar()
- $('#flip').hidden=true
+ $('#flip').hidden=!spatialPreview()
  refreshOrbit();syncMultiBar()
  const multi=$('#multiTools'),p=prefs(),loc=p.positions[orientationKey()]||{}
  multi.classList.toggle('zoneOff',!!p.hidden.multiTools)
@@ -193,15 +197,17 @@ function showMultiSelection(){
 }
 const orientationKey=()=>innerWidth>innerHeight?'wide':'tall'
 function multiControls(count){
- const actionButton=(act,icon,name)=>`<button type="button" data-a="${act}" title="${name}" aria-label="${name}所选卡片">${ic(icon,19)}<span>${name}</span></button>`
- return `<span class="multiCount" aria-label="已选 ${count} 项">${count} 项</span>`+
-   actionButton('group','group','分组')+actionButton('duplicate','copy','复制')+actionButton('delete','trash','删除')+
-   btn('stop','close','取消多选')
+ const actionButton=(act,icon,name)=>`<button type="button" data-a="${act}" title="${name}" aria-label="${name}${uiText('所选卡片')}">${ic(icon,19)}<span>${name}</span></button>`
+ return `<span class="multiCount" aria-label="${uiText('已选')} ${count} ${uiText('项')}">${count} ${uiText('项')}</span>`+
+   actionButton('group','group',uiText('分组'))+actionButton('duplicate','copy',uiText('复制'))+actionButton('delete','trash',uiText('删除'))+
+   btn('stop','close',uiText('取消多选'))
 }
-const layoutNames={...zones,headerTools:'顶部操作',headerBoard:'画布名称'}
-const layoutLabels={boards:'画布',preferences:'设置',storage:'保存',search:'搜索',overview:'总览',spin:'播放',flip:'视图',
-  depthDrag:'Z 轴',memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'完成',shapes:'形状',undo:'撤销',redo:'重做',
-  fit:'总览',out:'缩小',in:'放大',resetzoom:'比例',sphere:'三维球',eraser:'橡皮擦',marker:'荧光笔',text:'文字批注',erase:'橡皮擦'}
+let layoutNames
+bindLanguage(()=>{layoutNames={...zones,headerTools:uiText('顶部操作'),headerBoard:uiText('画布名称')}})
+let layoutLabels
+bindLanguage(()=>{layoutLabels={boards:uiText('画布'),preferences:uiText('设置'),storage:uiText('保存'),search:uiText('搜索'),overview:uiText('总览'),spin:uiText('播放'),flip:uiText('视图'),
+  depthDrag:uiText('Z 轴'),memo:uiText('备注'),duplicate:uiText('复制'),delete:uiText('删除'),cardMenu:uiText('更多'),stop:uiText('完成'),shapes:uiText('形状'),undo:uiText('撤销'),redo:uiText('重做'),
+  fit:uiText('总览'),out:uiText('缩小'),in:uiText('放大'),resetzoom:uiText('比例'),sphere:uiText('三维球'),eraser:uiText('橡皮擦'),marker:uiText('荧光笔'),text:uiText('文字批注'),erase:uiText('橡皮擦')}})
 let editZone='toolbar',editItem=''
 function layoutRoot(k){
  return k==='headerTools'?$('header .end'):k==='headerBoard'?$('header .documentPill'):$('#'+k)
@@ -211,7 +217,7 @@ function buttonKey(el){
 }
 function buttonName(el){
  const key=buttonKey(el)
- if(el.dataset.kind==='pen')return '画笔'
+ if(el.dataset.kind==='pen')return uiText('画笔')
  return layoutLabels[key]||names[key]||el.getAttribute('aria-label')||key
 }
 function layoutButtons(el){
@@ -265,7 +271,7 @@ function syncLayoutEditor(){
  const map=new Map(layoutButtons(root).map(el=>[buttonKey(el),buttonName(el)]))
  if(!map.has(editItem))editItem=''
  const select=$('#toolChoice')
- select.innerHTML='<option value="">整组</option>'+[...map].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')
+ select.innerHTML=`<option value="">${uiText('整组')}</option>`+[...map].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')
  select.value=editItem
  const config=zoneStyle(editZone),values=editItem?config.buttons?.[editItem]||{}:config
  $('#scaleChoice').value=values.size||100
@@ -295,17 +301,17 @@ function writeButtonStyle(prop,value){
  deferSave()
 }
 function setupLayoutEditor(){
- $('#uiPlane').insertAdjacentHTML('beforeend','<div id="multiTools" class="float" role="toolbar" aria-label="多选操作" hidden></div>')
+ $('#uiPlane').insertAdjacentHTML('beforeend',`<div id="multiTools" class="float" role="toolbar" aria-label="${uiText('多选操作')}" hidden></div>`)
  // Build the hidden toolbar once. On release only the counter changes.
  $('#multiTools').innerHTML=multiControls(2)
  const options=Object.entries(layoutNames).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')
  document.body.insertAdjacentHTML('beforeend',`<div id="layoutInfo" hidden>
-   <div class="layoutRow"><select id="zoneChoice" aria-label="界面组件">${options}</select>
-   <select id="toolChoice" aria-label="单独调整按钮"></select>
-   ${btn('editReset','reset','重置界面布局')}${action('finishUI','check','完成','primary')}</div>
-   <div class="layoutRow"><span>大小</span><input type="range" min="75" max="150" step="5" id="scaleChoice" aria-label="按钮大小">
+   <div class="layoutRow"><select id="zoneChoice" aria-label="${uiText('界面组件')}">${options}</select>
+   <select id="toolChoice" aria-label="${uiText('单独调整按钮')}"></select>
+   ${btn('editReset','reset',uiText('重置界面布局'))}${action('finishUI','check',uiText('完成'),'primary')}</div>
+   <div class="layoutRow"><span>${uiText('大小')}</span><input type="range" min="75" max="150" step="5" id="scaleChoice" aria-label="${uiText('按钮大小')}">
    <output id="scaleValue" for="scaleChoice">100%</output>
-   <select id="axisChoice" aria-label="排列方向"><option value="">默认方向</option><option value="row">横排</option><option value="column">竖排</option></select></div>
+   <select id="axisChoice" aria-label="${uiText('排列方向')}"><option value="">${uiText('默认方向')}</option><option value="row">${uiText('横排')}</option><option value="column">${uiText('竖排')}</option></select></div>
  </div>`)
  $('#zoneChoice').onchange=e=>{editZone=e.target.value;editItem='';syncLayoutEditor()}
  $('#toolChoice').onchange=e=>{editItem=e.target.value;syncLayoutEditor()}
@@ -352,7 +358,7 @@ function syncToolbarLayout(){
  const p=prefs(),loc=p.positions[orientationKey()]
  const picker=$('#selection')
  const state=[p,innerWidth,innerHeight,mode,panel,customLayout,selected.size>1,
-    toolbar.hidden,picker.firstElementChild,$('#modebar').firstElementChild]
+    toolbar.hidden,$('#multiTools').hidden,spatialPreview(),picker.firstElementChild,$('#modebar').firstElementChild]
  if(loc){
    state.push(b.view.three,selected.size)
    if(loc.selection)state.push(picker.querySelector('.ellipsis')?.textContent)
@@ -411,9 +417,9 @@ function startLayout(){
  $('#modebar')._tool=null
  $('#modebar').classList.add('brushBar')
  $('#multiTools').innerHTML=multiControls(2)
- $('#modebar').innerHTML=brushControls()+action('stop','check','完成','primary')
+ $('#modebar').innerHTML=brushControls()+action('stop','check',uiText('完成'),'primary')
  const sel=$('#selection')
- sel.innerHTML=[['memo','memo','备注'],['duplicate','copy','复制'],['delete','trash','删除'],['cardMenu','more','更多'],['stop','close','取消']].map(([key,icon,name])=>btn(key,icon,name)).join('')
+ sel.innerHTML=[['memo','memo',uiText('备注')],['duplicate','copy',uiText('复制')],['delete','trash',uiText('删除')],['cardMenu','more',uiText('更多')],['stop','close',uiText('取消')]].map(([key,icon,name])=>btn(key,icon,name)).join('')
  updateSpinButton()
  updateLayout()
  const defaults=orientationKey()==='wide'?{selection:[.5,.74],modebar:[.5,.19],orbitPod:[.98,.07],multiTools:[.98,.54]}:{selection:[.5,.77],modebar:[.5,.13],orbitPod:[.035,.37],multiTools:[.98,.49]}
@@ -465,19 +471,23 @@ function handleControls(act,d,el){
    moveTool(order,from,from+Number(d.step),true);return true
  }
  case 'resetToolOrder':
-   confirmReset('恢复任务栏顺序？','仅恢复工具的默认排列顺序，保留显示和隐藏设置。',()=>{
+   confirmReset(uiText('恢复任务栏顺序？'),uiText('仅恢复工具的默认排列顺序，保留显示和隐藏设置。'),()=>{
      p.order=[];updateLayout();renderPanel(true);save()
    });return true
- case 'prefTab':settingPage=d.page;renderPanel();return true
+ case 'prefTab':switchSettingsPage(d.page);return true
+ case 'moreEntries':appendEntries(el);return true
  case 'paintColor':
-   if(d.color==='')confirmReset('重置文字颜色？','所选颜色将恢复为默认值。',()=>setColor(d.where,d.key,''))
+   if(d.color==='')confirmReset(uiText('重置文字颜色？'),uiText('所选颜色将恢复为默认值。'),()=>setColor(d.where,d.key,''))
    else setColor(d.where,d.key,d.color)
    return true
  case 'importFont':$('#fontFile').click();return true
  case 'removeFont':delete data.localFace;loadedFace='';for(const f of document.fonts)if(f.family==='Diejing Local')document.fonts.delete(f);setPref('face','sans');return true
  case 'numericProgress':{
-   const n=here(d.id);if(!n)return true
-   endTyping();remember();n.rows.push(row('number','进度'));renderCards();pickCard(n);save();return true
+   const n=here(d.id);if(n?.type!=='goal')return true
+   endTyping();remember();n.rows.push(row('number',uiText('进度')));renderCards();pickCard(n)
+   const content=elements.get(n.id)?.querySelector('.cardContent')
+   if(content)content.scrollTop=content.scrollHeight
+   save();return true
  }
  case 'zone':case 'toolVisible':{
    const obj=act==='zone'?p.hidden:p.tools
@@ -486,14 +496,14 @@ function handleControls(act,d,el){
  case 'arrangeUI':startLayout();return true
  case 'finishUI':hideEditBars();return true
  case 'editReset':
-   confirmReset('重置界面布局？','将恢复横屏和竖屏下的组件位置、大小和排列方向。',()=>{
+   confirmReset(uiText('重置界面布局？'),uiText('将恢复横屏和竖屏下的组件位置、大小和排列方向。'),()=>{
      if(!customLayout)return
      p.positions={};p.layouts={};hideEditBars();startLayout()
    });return true
  case 'resetUI':
-   confirmReset('恢复默认布局？','将重置组件位置、大小、显示状态、工具顺序和文字标签。画布内容不受影响。',()=>{
+   confirmReset(uiText('恢复默认布局？'),uiText('将重置组件位置、大小、显示状态、工具顺序和文字标签。画布内容不受影响。'),()=>{
      p.positions={};p.layouts={};p.hidden={};p.tools={};p.order=[];p.labels=true
-     applyPrefs();renderPanel(true);save();toast('已恢复默认布局')
+     applyPrefs();renderPanel(true);save();toast(uiText('已恢复默认布局'))
    });return true
  }
  return false
@@ -540,15 +550,15 @@ function insertOverflow(){
 }
 function toolOrderSettings(p){
  const {order,overflow}=toolPlan(p)
- return `<ol class="toolOrder" aria-label="自定义任务栏顺序">${order.map((key,i)=>{
+ return `<ol class="toolOrder" aria-label="${uiText('自定义任务栏顺序')}">${order.map((key,i)=>{
    const label=names[key],base=`data-key="${key}"`
    const step=(d,title,icon,disable)=>`<button type="button" data-a="moveTool" ${base} data-step="${d}" aria-label="${title}${label}" title="${title}${label}" ${disable?'disabled':''}>${ic(icon,17)}</button>`
-   const visibility=key==='insert'?'<small class="toolFixed">常显</small>':`<button type="button" data-a="toolVisible" ${base} role="switch" aria-checked="${!p.tools[key]}" aria-label="显示${label}" title="${p.tools[key]?'显示':'隐藏'}${label}">${ic(p.tools[key]?'hidden':'eye',17)}</button>`
+   const visibility=key==='insert'?`<small class="toolFixed">${uiText('常显')}</small>`:`<button type="button" data-a="toolVisible" ${base} role="switch" aria-checked="${!p.tools[key]}" aria-label="${uiText('显示')}${label}" title="${p.tools[key]?uiText('显示'):uiText('隐藏')}${label}">${ic(p.tools[key]?'hidden':'eye',17)}</button>`
    return `<li data-tool="${key}" class="${p.tools[key]?'toolMuted':''}">
-    <span class="toolGrip" title="拖动调整${label}顺序" aria-hidden="true">${ic('sixDots',18)}</span>
+    <span class="toolGrip" title="${uiText('拖动调整')}${label}${uiText('顺序')}" aria-hidden="true">${ic('sixDots',18)}</span>
     <span class="toolName">${ic(key,16)}${label}</span>
-    ${overflow.includes(key)&&!p.tools[key]?'<small>插入</small>':''}
-    ${step(-1,'上移','fold',!i)}${step(1,'下移','down',i===order.length-1)}${visibility}</li>`
+    ${overflow.includes(key)&&!p.tools[key]?`<small>${uiText('插入')}</small>`:''}
+    ${step(-1,uiText('上移'),'fold',!i)}${step(1,uiText('下移'),'down',i===order.length-1)}${visibility}</li>`
  }).join('')}</ol>`
 }
 function placeTools(p,plan=toolPlan(p)){
@@ -563,7 +573,7 @@ function placeTools(p,plan=toolPlan(p)){
      if(button)toolbar.append(button)
      else toolbar.insertAdjacentHTML('beforeend',`<button data-a="${key}" aria-label="${names[key]}" title="${names[key]}">${ic(key,22)}<span>${names[key]}</span></button>`)
    }
-   const short={module:'收纳',progress:'进度'}
+   const short={module:uiText('收纳'),progress:uiText('进度')}
    for(const button of toolbar.querySelectorAll('button')){
      const label=short[button.dataset.a]
      if(label)button.querySelector('span').textContent=label
@@ -573,7 +583,7 @@ function placeTools(p,plan=toolPlan(p)){
  for(const button of toolbar.querySelectorAll('button'))setUiHidden(button,!visible.includes(button.dataset.a))
  toolbar.style.setProperty('--toolWidth',size+'px')
  const sel=$('#selection')
- const captions={depthDrag:'Z 轴',memo:'备注',duplicate:'复制',delete:'删除',cardMenu:'更多',stop:'取消'}
+ const captions={depthDrag:uiText('Z 轴'),memo:uiText('备注'),duplicate:uiText('复制'),delete:uiText('删除'),cardMenu:uiText('更多'),stop:uiText('取消')}
  const actions=sel.querySelectorAll('button[data-a]')
  const hiddenActions=['duplicate','delete','memo'].slice(0,Math.max(0,actions.length-Math.floor(available/40)))
  for(const el of actions){
@@ -581,7 +591,7 @@ function placeTools(p,plan=toolPlan(p)){
    setUiHidden(el,hiddenActions.includes(key))
    if(!captions[key]||el.querySelector('.dockCaption'))continue
    if(key==='memo'){
-     el.title=key==='memo'?'查看备注':captions[key]
+     el.title=key==='memo'?uiText('查看备注'):captions[key]
      el.setAttribute('aria-label',el.title)
    }
    for(const child of Array.from(el.childNodes))if(child.nodeType===3)child.remove()

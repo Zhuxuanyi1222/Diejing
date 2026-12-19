@@ -13,7 +13,7 @@ def verify(pw,m):
   loc.tap() if m else loc.click()
   p.wait_for_timeout(90)
  def snap(name):
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/'+name+'.png',scale='css')
+  if m and 'extracted' not in sys.argv[1]:p.screenshot(path='qa104p27/'+name+'.png',scale='css')
  def settings():
   ev("settingPage='look';openPanel('preferences')")
   hit('[data-a=prefTab][data-page=canvas]')

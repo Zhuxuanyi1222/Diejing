@@ -4,7 +4,8 @@
 // layer. Persistent views never contain an interpolated camera.
 let sceneState=null,framePose=null,faceObserver=null
 function resetRenderer(){
- cancelSettle()
+ if(warmFrame)cancelAnimationFrame(warmFrame)
+ warmFrame=0
  finishMotionPlane(true)
  releaseFlatGesture()
  endFit();manualFitFloor=null
@@ -24,6 +25,8 @@ function buildScene(){
  const stack=rows.slice()
  if(rows.some(r=>r.n.stack2D!=null))stack.sort((a,b)=>(a.n.stack2D??Infinity)-(b.n.stack2D??Infinity))
  stack.forEach((r,i)=>r.rank=i)
+ cards.toggleAttribute('data-dense',rows.length>=24)
+ document.body.toggleAttribute('data-busy-board',rows.length>=48||b.edges.length>=96)
  sceneState={owner:b,items:b.items,index,rows,stack,plan:null,three:b.view.three}
  return sceneState
 }
@@ -82,7 +85,7 @@ function observeFace(el){
    let changed=false
    for(const entry of entries){
      const el=entry.target,old=el._geometry,box=entry.borderBoxSize?.[0]
-     if(!old||el.hidden||el._lite||!el.isConnected||settling?.hidden.has(el))continue
+     if(!old||el.hidden||el._lite||!el.isConnected)continue
      if(box&&Math.round(box.inlineSize)===old.w&&Math.round(box.blockSize)===old.h)continue
      el._geometry=null;changed=true
    }
@@ -262,6 +265,7 @@ function layout(){
    }
  }finally{layoutIndex=previous}
  if(memoStrip)queueMemoPosition()
+ if(wireCaptionEditor)queueWireCaptionPosition()
  if(fitted)checkFittedSize()
 }
 function projectCamera(pose,scene=currentScene()){
@@ -408,7 +412,7 @@ function contentStamp(n){
  if(n.cells||n.type==='pen'||n.type==='goal'||n.type==='list'||n.type==='module'||n.type==='board')return null
  const p=prefs(),size=shownSize(n)
  const paragraph=n.type==='note'||n.type==='plain'
- return [n.type,n.title,n.text,n.url,n.memo,n.progress,n.autoText,n.filename,
+ return [n.type,n.title,n.text,n.url,n.memo,n.progress,n.segments,n.autoText,n.filename,
    size?.w,size?.h,p.imageNames,p.cardLimit,b.view.three,
    paragraph&&heavyScene&&b.items.length>=12&&n.text?.length>4096&&!selected.has(n.id),
    n._lazy?.key,n._lazy?.chars,imageHeld(n),overflowPhoto(n)]
@@ -427,7 +431,7 @@ function paintCardDetail(n,el,memo,size){
    el.style.height=n.autoText?'auto':size?size.h+'px':''
    el.classList.toggle('done',n.type==='goal'&&metrics(b,n,memo).complete)
    el._faceTitle=surfaceTitle(n)
-   el.ariaLabel=el._faceTitle+(el.dataset.side?' · 背面':'')
+   el.ariaLabel=el._faceTitle+(el.dataset.side?` ${uiText('· 背面')}`:'')
    if(editor?.n===n)return
    el.classList.toggle('hasMemo',!!n.memo?.trim())
    el.classList.toggle('memoTiny',!!(n.size&&n.size.h<122))
@@ -445,7 +449,9 @@ function paintCardDetail(n,el,memo,size){
        }
      }
      const original=n.type==='image'&&(el.querySelector('img.pic')||takeRecovered(n))
+     const focusMeter=n.type==='progress'&&el.contains(document.activeElement)&&document.activeElement?.matches('input[data-meter]')
      el.innerHTML=html;el._last=html
+     if(focusMeter)el.querySelector('input[data-meter]')?.focus({preventScroll:true})
      if(original){
        const slot=el.querySelector('img.pic')
        if(slot){original.alt=slot.alt;slot.replaceWith(original)}
@@ -539,7 +545,7 @@ function requestLayout(){
    pendingLayout=0
    // Give header and drawer input the next paint before restoring a dense
    // editable scene. Stage contacts can still flush this job immediately.
-   if(motionActive()&&!gesture&&!cameraMoving()&&performance.now()<uiPriorityUntil){requestLayout();return}
+   if(!gesture&&!cameraMoving()&&busyCanvas()&&panelPriority()){requestLayout();return}
    layout()
  })
 }
@@ -604,7 +610,7 @@ function paintScene(job=null){
  const dense=batch.length>=48
  if(v.three&&cameraMoving()&&batch.length>=12){
    cam.wheel3D=!!job&&job===zoomBurst
-   if(v.s<.8||cam.wheel3D)cam.layerBudget=(lowMemoryViewport?4000000:9800000)/Math.max(1,(devicePixelRatio||1)**2)
+   if(!dense&&(v.s<.8||cam.wheel3D))cam.layerBudget=(lowMemoryViewport?4000000:9800000)/Math.max(1,(devicePixelRatio||1)**2)
    cam.fastRims=batch.length>=24
  }
 
@@ -613,6 +619,7 @@ function paintScene(job=null){
    finishMotionPlane()
    for(const row of batch)writeProjection(row,cam,v,width,height,dense,batch.length)
  }
+ if(!job&&v.three)prepareMotionText(sceneState,cam)
  const lines=job?.lines||relations()
  renderLines(cam,lines);refreshOutlines();renderPorts()
  if(!job&&!v.three){
@@ -698,8 +705,6 @@ function switchView(){
  endTyping();stopOrbit()
  glide(()=>{
    b.view.three=!b.view.three;mode='select';source=''
-   if(b.view.three&&enoughCards())toast('当前画布有 '+sceneCardCount+' 张卡片，3D 视图可能卡顿',true)
-   else if($('#toast').hasAttribute('data-crowded'))$('#toast').hidden=true
    toolsState()
    if(preparingFlight&&b.view.three&&$('#orbitPod').animate){
      $('#orbitPod').animate([{opacity:0},{opacity:1}],{duration:motionTime(250),easing:'ease-out'})
@@ -716,7 +721,7 @@ let motionPlane=null,retargetOnPress=false
 // first stops the camera, then resolves the target at the displayed pose.
 
 // Freeze the last projected pose immediately on pause. While its bitmap is
-// visible, restore a few full faces per frame from front to back. Reuse the
+// visible, restore a few full faces per frame in scene order. Reuse the
 // camera and wire anchors that were already calculated for this exact pose.
 let settling=null
 function cancelSettle(){
@@ -724,7 +729,6 @@ function cancelSettle(){
  if(!job)return
  settling=null
  cancelAnimationFrame(job.frame)
- for(const el of job.hidden)el.removeAttribute('data-thaw')
 }
 function pauseProjection(){
  const scene=sceneState,plan=scene?.plan
@@ -733,14 +737,14 @@ function pauseProjection(){
  if(settling)return true
  if(pendingLayout){cancelAnimationFrame(pendingLayout);pendingLayout=0}
  const cam=cameraNow
- const job=settling={cam,scene,plan,owner:b,hidden:new Set(),phase:0,cursor:0,
+ const job=settling={cam,scene,plan,owner:b,cursor:0,
    memo:new Map(),frame:0,view:{...b.view}}
  job.frame=requestAnimationFrame(()=>restoreProjection(job))
  return true
 }
 function restoreProjection(job){
  if(settling!==job)return
- const {cam,scene,plan,hidden,view}=job
+ const {cam,scene,plan,view}=job
  if(scene!==sceneState||scene.plan!==plan||b!==job.owner||cam!==cameraNow||gesture||
     cameraMoving()||editor||atlas||switching||Object.keys(view).some(k=>view[k]!==b.view[k])){
    cancelSettle()
@@ -748,44 +752,35 @@ function restoreProjection(job){
    return
  }
  const next=()=>{job.frame=requestAnimationFrame(()=>restoreProjection(job))}
- if(performance.now()<uiPriorityUntil&&navigator.scheduling?.isInputPending?.()){next();return}
+ if(controlsBusy()){next();return}
  const prev=layoutIndex
  layoutIndex=scene.index
  try{
-   if(job.phase===0){
-     for(const el of cards.children){
-       el.setAttribute('data-thaw','');hidden.add(el)
-     }
-     cards.removeAttribute('data-in-flight')
-     job.rows=plan.items.slice().sort((a,b)=>paintOrder(b,view)-paintOrder(a,view))
-     job.phase++
-   }else if(job.phase===1){
+   // Prepare live cards under a single visibility gate. Exposing each
+   // restored row over the bitmap would show both projections at once.
+   if(job.cursor<plan.items.length){
      const end=performance.now()+3
-     const reveal=el=>{if(el&&hidden.delete(el))el.removeAttribute('data-thaw')}
-     for(let n=0;job.cursor<job.rows.length&&n<16;n++){
-       const row=job.rows[job.cursor++],{n:node,el,p}=row
-       reveal(el)
+     for(let n=0;job.cursor<plan.items.length&&n<16;n++){
+       const row=plan.items[job.cursor++],{n:node,el,p}=row
        const measure=el._lite||el._dirty||el._parked||!el._geometry
        detailFor(node,el,p,cam,job.memo)
        if(measure){
          const size=measureFace(node,el)
          if(row.w!==size.w||row.h!==size.h){row.w=size.w;row.h=size.h;job.remeasure=true}
        }
-       writeProjection(row,cam,view,plan.width,plan.height,true,job.rows.length)
-       reveal(solids.get(node.id))
+       writeProjection(row,cam,view,plan.width,plan.height,true,plan.items.length)
        if(performance.now()>end)break
      }
-     if(job.cursor===job.rows.length)job.phase++
-   }else if(job.phase===2){
+   }else{
      trimFaces()
      if(job.remeasure)scene.plan=null
-     cancelSettle()
      cam.motionCards=false
      finishMotionPlane()
      refreshOutlines();renderPorts()
      drawGrid(cam,plan.width,plan.height)
      renderLines(cam,plan.lines)
      if(job.refresh)requestLayout()
+     else prepareMotionText(scene,cam)
      return
    }
  }finally{layoutIndex=prev}
@@ -807,8 +802,10 @@ function finishMotionPlane(release=false){
 }
 function wantMotionPlane(job,v,cam){
  if(!job||!v.three||!cameraMoving()||job.items.length<48||editor||customLayout||mode!=='select')return false
- // Interpolate the same camera through both view transitions. Use a lower
- // exit threshold so panning across a row doesn't swap layers every frame.
+ // Keep the raster through a pan or orbit across a sparse part of a
+ // dense board. Zooming in close still restores full resolution photos.
+ if(motionPlane?.ctx.isContextLost?.())return false
+ if(motionActive()&&v.s<=.4)return true
  const min=motionActive()?19:32
  let count=0
  for(const row of job.items){
@@ -819,11 +816,38 @@ function wantMotionPlane(job,v,cam){
  }
  return false
 }
-function motionTiles(plane,scene,dark){
- if(plane.preview?.owner===scene&&plane.preview.dark===dark&&plane.preview.prefs===prefs())return plane.preview
- const sheet=plane.preview?.sheet||null
+// Fill already visible text tiles between gestures. Never load an offscreen
+// body or start a photo decode to make a preview. The atlas is shared with
+// the live projection and its memory cap stays unchanged.
+let warmFrame=0
+function prepareMotionText(scene,cam){
+ if(warmFrame)cancelAnimationFrame(warmFrame)
+ warmFrame=0
+ if(scene.rows.length<48||outlinesOnly()||!b.view.three||cameraMoving())return
+ let index=0
+ function fill(){
+   warmFrame=0
+   if(scene!==sceneState||cam!==cameraNow||!b.view.three||outlinesOnly()||
+      gesture||cameraMoving()||motionActive()||document.hidden||switching||atlas)return
+   if(controlsBusy()){warmFrame=requestAnimationFrame(fill);return}
+   const cache=motionTiles(scene,darkMode())
+   cache.metrics=new Map();cache.full=false
+   cache.budget=32;cache.deadline=performance.now()+2
+   while(index<scene.rows.length&&cache.budget&&performance.now()<cache.deadline){
+     const row=scene.rows[index++],{el,n,p,w,h}=row
+     if(!p||!el||el.hidden||el._lite||el.style.visibility==='hidden'||p.edge||
+        n.type==='group'||isStroke(n)||n.type==='image'&&!p.back||w*p.s<18||h*p.s<10)continue
+     motionTile(cache,row)
+   }
+   if(index<scene.rows.length)warmFrame=requestAnimationFrame(fill)
+ }
+ warmFrame=requestAnimationFrame(fill)
+}
+function motionTiles(scene,dark){
+ if(scene.preview?.dark===dark&&scene.preview.prefs===prefs())return scene.preview
+ const sheet=scene.preview?.sheet||null
  const factor=scene.rows.length<=128?1:scene.rows.length<=512?.5:.25
- const preview=plane.preview={sheet,c:null,factor,capacity:128/(factor*factor),owner:scene,dark,prefs:prefs(),slots:new Map(),sequence:0}
+ const preview=scene.preview={sheet,c:null,factor,capacity:128/(factor*factor),dark,prefs:prefs(),slots:new Map(),sequence:0,tick:0}
  preview.paper=prefs().contrast?(dark?'#0b0b0c':'#fff'):dark?'#262626':'#fff'
  preview.ink=themeInk()
  preview.border=prefs().contrast?preview.ink:dark?'#505050':'#cdd0d5'
@@ -947,13 +971,15 @@ function paintMotionPlane(batch,cam,v){
    motionPlane=canvasLayer('motionFaces',cards)
    if(!motionPlane)return false
    motionPlane.layer.setAttribute('aria-hidden','true')
+   motionPlane.layer.addEventListener('contextlost',()=>{
+     if(motionActive()){cancelSettle();requestLayout()}
+   })
  }
  const plane=motionPlane
- if(!beginLayer(plane,cam,1.5,1500000))return false
- if(!cards.hasAttribute('data-in-flight'))cards.setAttribute('data-in-flight','')
- const cache=motionTiles(plane,currentScene(),darkMode())
+ if(plane.ctx.isContextLost?.()||!beginLayer(plane,cam,1.5,1500000))return false
+ const cache=plane.preview=motionTiles(currentScene(),darkMode())
  cache.outline=outlinesOnly(v)
- cache.tick=(cache.tick||0)+1;cache.metrics=new Map();cache.full=false
+ cache.tick++;cache.metrics=new Map();cache.full=false
  const visible=plane.items
  visible.length=0
  for(const row of batch){
@@ -976,5 +1002,6 @@ function paintMotionPlane(batch,cam,v){
    if(!p.edge&&n.type!=='group'&&(n.type!=='pen'||n.kind==='text')&&w*p.s>=18&&h*p.s>=10)motionTile(cache,row)
  }
  for(const row of visible)drawMotionFace(plane,cache,row)
+ if(!cards.hasAttribute('data-in-flight'))cards.setAttribute('data-in-flight','')
  return true
 }

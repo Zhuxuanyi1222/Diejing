@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,wait,sync_playwright
 import sys
 def test(pw,m):
@@ -59,7 +58,7 @@ def test(pw,m):
   applyPrefs();render()
  }""")
  wait(p,"!gridPlane.busy&&!gridPlane.next")
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/glass.png',scale='css')
+ if 'android' in sys.argv[1] and m:p.screenshot(path='qa104p27/glass.png',scale='css')
  for theme in ('light','dark'):
   for material in ('clear','frost'):
    q=ev("""([theme,material])=>{
@@ -71,7 +70,7 @@ def test(pw,m):
    for x in [0,2,3]:
     c=q[x].split('(')[1].split(')')[0].split(',');assert len(set(s.strip() for s in c[:3]))==1
    assert q[-1]=='#9b4f31'
- if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/dark.png',scale='css')
+ if 'android' in sys.argv[1] and m:p.screenshot(path='qa104p27/dark.png',scale='css')
  wall=ev("""()=>{
   const cx=450,cy=300
   const measure=(yaw,pitch)=>{

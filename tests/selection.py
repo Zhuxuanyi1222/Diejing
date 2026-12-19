@@ -19,7 +19,7 @@ def exercise(browser, mobile):
     count=360 if mobile else 600
     ev("""num=>{
       const cols=num===600?30:18,rows=num/cols
-      Object.assign(data.prefs,{motion:false,performance3D:false,glass3D:true,cardGlass:false})
+      Object.assign(data.prefs,{motion:false,minZoom:1,performance3D:false,glass3D:true,cardGlass:false})
       Object.assign(b.view,{x:0,y:0,cz:0,s:num===600?.092:.045,yaw:.27,pitch:-.19,grid:true,three:true,front:false,backs:true})
       for(let i=0;i<num;i++){
         const n=make('plain',(i%cols-(cols-1)/2)*314,(Math.floor(i/cols)-(rows-1)/2)*222)
@@ -164,10 +164,13 @@ def exercise(browser, mobile):
     assert ev("""()=>{
        const n=b.items[0]
        pickCard(n)
-       return selected.size===1&&!!$('.portGrip')&&$('.card.chosen')===elements.get(n.id)&&$('#selectionLayer').hidden
+       if($('.portGrip')||!$('#selection').hidden||!cards.inert)return false
+       window.previewScale=b.view.s
+       b.view.s=.20;layout()
+       return !cards.inert&&!$('#selection').hidden&&selected.size===1&&!!$('.portGrip')&&$('.card.chosen')===elements.get(n.id)&&$('#selectionLayer').hidden
     }""")
     assert ev("""async()=>{
-      b.view.three=false;render()
+      b.view.three=false;b.view.s=previewScale;render()
       const a=pos(.12,.2),z=pos(.82,.86)
       startContact(pt('pointerdown',a));moveContact(pt('pointermove',z));await tick()
       endPointer(pt('pointerup',z))

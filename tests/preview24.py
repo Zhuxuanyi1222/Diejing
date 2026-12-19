@@ -6,7 +6,7 @@ def run(pw,m):
  p.on('pageerror',lambda e:errors.append(str(e)))
  ev=p.evaluate
  ev("""async()=>{
-   Object.assign(data.prefs,{motion:false,autoFile:false,loadPhotosOnStartup:false,minZoom:5,dockGuard:false,crowdReminderAt:500});applyPrefs()
+   Object.assign(data.prefs,{motion:false,autoFile:false,loadPhotosOnStartup:false,minZoom:5,dockGuard:false});applyPrefs()
    const c=document.createElement('canvas');c.width=1024;c.height=640
    const ctx=c.getContext('2d')
    b.items=Array.from({length:48},(_,i)=>{

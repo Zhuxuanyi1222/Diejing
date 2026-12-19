@@ -27,7 +27,7 @@ function pathLabel(){
  up.closest('.documentPill').classList.toggle('nested',!!parent)
  if(parent&&up._parentTitle!==parent.title){
    up._parentTitle=parent.title
-   up.title=up.ariaLabel='返回上一级 · '+parent.title
+   up.title=up.ariaLabel=`${uiText('返回上一级 ·')} `+parent.title
    up.innerHTML=ic('upBoard',17)+'<span>'+esc(parent.title)+'</span>'
  }
  const label=chain.map(t=>t.title).join(' / '),btn=$('#boardname')
@@ -71,19 +71,19 @@ function directoryMenu(el){
  const current=rows.find(n=>n.t===b)||rows.find(n=>n.unique&&n.t.id===b.id)
  for(let n=current?.parent;n;n=n.parent)foldedBoards.delete(n.t.id)
  const entries=rows.map((node,i)=>{
-   const {t,level,branch,unique}=node,title=esc(t.title||'未命名画布')
+   const {t,level,branch,unique}=node,title=esc(t.title||uiText('未命名画布'))
    const total=Math.max(0,Number(t.items?.length??t.count)||0)
    const fold=branch?`<button class="dirFold" data-fold="${i}" type="button">${ic('right',15)}</button>`:'<i class="dirSpace"></i>'
-   const label=title+'，'+total+' 项'+(level?'，第 '+(level+1)+' 层子画布':'')
-   const attrs=unique?`data-board="${esc(t.id)}" aria-label="${label}" title="${title}"`:`disabled aria-label="${label}，标识异常"`
+   const label=title+'，'+total+` ${uiText('项')}`+(level?`${uiText('，第')} `+(level+1)+` ${uiText('层子画布')}`:'')
+   const attrs=unique?`data-board="${esc(t.id)}" aria-label="${label}" title="${title}"`:`disabled aria-label="${label}${uiText('，标识异常')}"`
    const link=item('switchBoard',level?'board':'plane',`<span class="ellipsis">${title}</span><small>${total}</small>${node===current?ic('check',15):''}`,attrs+(node===current?' aria-current="page"':''),node===current?'active':'')
    return `<li aria-level="${level+1}" data-depth="${level}" style="--depth:${level}">${fold}${link}</li>`
  }).join('')
  const nested=rows.filter(n=>n.parent).length
- menuAt(el,`<div class="dirHead"><strong>画布目录</strong><span>${rows.length} 个画布 · ${nested} 个子画布</span></div>
-   <ul class="dirList" aria-label="画布目录">${entries}</ul>
-   <div class="dirCreate">${item('board','board','新建 Board')}${item('newboard','plus','新建独立画布')}</div>
-   <div class="dirActions">${item('rename','pen','重命名当前画布')}${item('dupboard','copy','复制当前画布')}${item('delboard','trash','删除当前画布','','danger')}</div>`)
+ menuAt(el,`<div class="dirHead"><strong>${uiText('画布目录')}</strong><span>${rows.length} ${uiText('个画布 ·')} ${nested} ${uiText('个子画布')}</span>${item('manageBoards','tune',uiText('画布管理'))}</div>
+   <ul class="dirList" aria-label="${uiText('画布目录')}">${entries}</ul>
+   <div class="dirCreate">${item('board','board',uiText('新建 Board'))}${item('newboard','plus',uiText('新建独立画布'))}</div>
+   <div class="dirActions">${item('rename','pen',uiText('重命名当前画布'))}${item('dupboard','copy',uiText('复制当前画布'))}${item('delboard','trash',uiText('删除当前画布'),'','danger')}</div>`)
  menu.classList.add('directory')
  const list=menu.querySelector('.dirList')
  for(const [i,node] of rows.entries()){
@@ -98,7 +98,7 @@ function directoryMenu(el){
      if(!n.toggle)continue
      const closed=foldedBoards.has(n.t.id)
      n.toggle.setAttribute('aria-expanded',String(!closed))
-     n.toggle.title=n.toggle.ariaLabel=(closed?'展开':'收起')+'「'+n.t.title+'」的子画布'
+     n.toggle.title=n.toggle.ariaLabel=(closed?uiText('展开'):uiText('收起'))+'「'+n.t.title+uiText('」的子画布')
    }
  }
  function toggle(n){
@@ -142,9 +142,9 @@ function boardFace(n){
  const total=sub?.count||0
  return `<div class="boardPortal">
    <span class="boardGlyph">${ic('board',29)}</span>
-   <div><strong class="write boardTitle" data-write="title" data-hint="未命名画布" title="选择后再点名称编辑">${esc(sub?.title||n.title||'未命名画布')}</strong>
-   <small>Board<span>·</span>${sub?total+' 项':'未关联'}</small></div>
-   <button type="button" class="iconbtn" data-a="openBoard" data-id="${n.id}" aria-label="进入子画布" title="进入子画布">${ic('goBoard',18)}</button></div>`+grip
+   <div><strong class="write boardTitle" data-write="title" data-hint="${uiText('未命名画布')}" title="${uiText('选择后再点名称编辑')}">${esc(sub?.title||n.title||uiText('未命名画布'))}</strong>
+   <small>Board<span>·</span>${sub?total+` ${uiText('项')}`:uiText('未关联')}</small></div>
+   <button type="button" class="iconbtn" data-a="openBoard" data-id="${n.id}" aria-label="${uiText('进入子画布')}" title="${uiText('进入子画布')}">${ic('goBoard',18)}</button></div>`+grip
 }
 function registerBranch(t){
  pendingBranches.set(t.id,t)
@@ -152,7 +152,7 @@ function registerBranch(t){
 }
 // Titles are edited at the portal. The lightweight directory supplies the
 // canonical title even when the linked sheet has never been loaded.
-const boardTitle=value=>Array.from(String(value||'').replace(/[\r\n]+/g,' ').trim()).slice(0,120).join('')||'未命名画布'
+const boardTitle=value=>Array.from(String(value||'').replace(/[\r\n]+/g,' ').trim()).slice(0,120).join('')||uiText('未命名画布')
 function updateChildName(n,finished=false,rename=false){
  if(n.type!=='board')return
  const title=rename?titlePool(b,n.id,b.id,n.childId)(n.title,true):boardTitle(n.title),child=boardHeader(n.childId)
@@ -170,7 +170,7 @@ function editBoardTitle(n){
  if(editor?.n===n){
    const r=document.createRange(),sel=getSelection()
    r.selectNodeContents(editor.el);sel.removeAllRanges();sel.addRange(r)
-   editor.el.ariaLabel='Board 名称'
+   editor.el.ariaLabel=uiText('Board 名称')
  }
 }
 function createBoardAt(loc){
@@ -187,7 +187,7 @@ function renameHeader(){
  if($('#editBoardName'))return
  const owner=b,button=$('header .doc'),field=document.createElement('input')
  field.id='editBoardName';field.maxLength=120;field.value=b.title
- field.setAttribute('aria-label','画布名称');field.enterKeyHint='done';field.spellcheck=false
+ field.setAttribute('aria-label',uiText('画布名称'));field.enterKeyHint='done';field.spellcheck=false
  const width=button.getBoundingClientRect().width
  field.style.width=Math.max(86,Math.min(228,width+28))+'px'
  button.hidden=true;button.after(field)
@@ -218,16 +218,16 @@ function openBoardCard(n){
    syncChildren()
    if(next.parentId===b.id)return save().then(ok=>ok&&activate(next))
  }
- if(next){toast('这张子画布的上级已改变，请从左上角画布目录打开');return}
+ if(next){toast(uiText('这张子画布的上级已改变，请从左上角画布目录打开'));return}
  const owner=b
- confirmAction('未找到关联的子画布','原链接会保留。可以先从画布目录或完整备份找回原内容。确定要把此入口改为新的空白 Board 吗？',()=>{
+ confirmAction(uiText('未找到关联的子画布'),uiText('原链接会保留。可以先从画布目录或完整备份找回原内容。确定要把此入口改为新的空白 Board 吗？'),()=>{
    if(b!==owner||here(n.id)!==n)return
    const child={...fresh(boardTitle(n.title)),parentId:b.id}
    child.title=titlePool(b,n.id)(child.title,true)
    remember();registerBranch(child)
    n.title=child.title;n.childId=child.id;renderCards();save()
    setTimeout(()=>{if(b===owner&&here(n.id)===n)editBoardTitle(n)},0)
- },'新建空白 Board')
+ },uiText('新建空白 Board'))
 }
 
 function goParent(){
@@ -246,7 +246,8 @@ function syncChildren(){
  }
 }
 function unlinkChild(parent,id){
- const links=parent.items.filter(n=>n.type==='board'&&n.childId===id)
+ const idsToRemove=id instanceof Set?id:new Set([id])
+ const links=parent.items.filter(n=>n.type==='board'&&idsToRemove.has(n.childId))
  if(!links.length)return
  const ids=new Map(links.map(n=>[n.id,n.title||'Board']))
  parent.items=parent.items.filter(n=>!ids.has(n.id))
@@ -278,7 +279,7 @@ async function cloneBranch(top,parentId=null){
    ids.set(header.id,copy.id)
    const keys=new Set(copy.items.filter(n=>n._lazy).map(n=>n._lazy.key))
    if(keys.size)for(const [key,value] of await handlesFor(header.id,keys)){
-     if(!(value instanceof Blob))throw Error('附件缺失')
+     if(!(value instanceof Blob))throw Error(uiText('附件缺失'))
      blobs.push([bodyKey(copy.id,key),value])
    }
    copies.push(copy)
@@ -311,7 +312,7 @@ async function clonePortals(list){
      mapped.set(key,copies[0])
    }
    duplicate(list,mapped)
- }catch{toast('无法复制子画布，请检查可用空间')}
+ }catch{toast(uiText('无法复制子画布，请检查可用空间'))}
 }
 const pendingBranchBlobs=new Map()
 function stageBranches(pairs){
@@ -365,7 +366,7 @@ async function moveBranchItems(target){
  if(switching||atlas||!target||target===b||!selected.size||fileRead)return
  const moving=selectedItems(true),ids=new Set(moving.map(n=>n.id))
  if(!ids.size||moving.some(n=>n.type==='board'&&n.childId===target.id))return
- if(crossesSelection(b,ids)){toast('请将互相关联的卡片一起移入，保留现有关系');return}
+ if(crossesSelection(b,ids)){toast(uiText('请将互相关联的卡片一起移入，保留现有关系'));return}
  const owner=b
  switching=true
  document.body.setAttribute('data-opening','')
@@ -374,13 +375,13 @@ async function moveBranchItems(target){
    if(!await save())return
    const source=packSheet(owner).doc
    const dest=await readSheet(target)
-   if(dest.items.some(n=>ids.has(n.id)))throw Error('重复项')
+   if(dest.items.some(n=>ids.has(n.id)))throw Error(uiText('重复项'))
    const items=source.items.filter(n=>ids.has(n.id))
    if(!canFitCards(dest,items.filter(countedCard).length))return
    const keys=new Set(items.filter(n=>n._lazy).map(n=>n._lazy.key))
    const pairs=[]
    if(keys.size)for(const [key,blob] of await handlesFor(owner.id,keys)){
-     if(!(blob instanceof Blob))throw Error('缺少附件')
+     if(!(blob instanceof Blob))throw Error(uiText('缺少附件'))
      pairs.push([bodyKey(target.id,key),blob])
    }
    // Place the block together beyond the right edge of existing material.
@@ -424,12 +425,12 @@ async function moveBranchItems(target){
    showOpenedSheet(index,dest)
    selected=new Set(dest.items.filter(n=>ids.has(n.id)&&visibleItem(n)).map(n=>n.id))
    highlight();toolsState();queueArchive(latestSheet)
-   toast('已移至「'+dest.title+'」')
- }catch{toast('未能完成移动，请检查画布和本机存储')}
+   toast(uiText('已移至「')+dest.title+'」')
+ }catch{toast(uiText('未能完成移动，请检查画布和本机存储'))}
  finally{switching=false;document.body.removeAttribute('data-opening')}
 }
 function upItem(){
- return b.parentId?item('toParent','upBoard','移到上一级'):''
+ return b.parentId?item('toParent','upBoard',uiText('移到上一级')):''
 }
 
 
@@ -445,11 +446,11 @@ function deleteBoardMenu(card=null){
  const attrs=`data-child="${esc(child.id)}"`
  menuCard=card?.id||'currentBoard';clickedMenu=''
  menu.className='float context boardExit'
- menu.innerHTML=`<div class="menuTitle">${ic('board',17)}<span class="ellipsis">删除 Board</span>${btn('dismiss','close','取消')}</div>`+
-   item('unpackBoard','group','转为分组并移到上一级',attrs)+
-   `<p>保留「${esc(child.title)}」中的内容和子画布。转换后无法撤销。</p>`+divider+
-   (card?item('detachBoard','plane','保留为独立画布',attrs)+deleteBoardItem(card):item('eraseBoard','trash','永久删除当前画布',attrs,'danger'))+
-   item('dismiss','close','取消')
+ menu.innerHTML=`<div class="menuTitle">${ic('board',17)}<span class="ellipsis">${uiText('删除 Board')}</span>${btn('dismiss','close',uiText('取消'))}</div>`+
+   item('unpackBoard','group',uiText('转为分组并移到上一级'),attrs)+
+   `<p>${uiText('保留「')}${esc(child.title)}${uiText('」中的内容和子画布。转换后无法撤销。')}</p>`+divider+
+   (card?item('detachBoard','plane',uiText('保留为独立画布'),attrs)+deleteBoardItem(card):item('eraseBoard','trash',uiText('永久删除当前画布'),attrs,'danger'))+
+   item('dismiss','close',uiText('取消'))
  menu.hidden=false
  positionMenu(card?rect.left+Math.min(48,rect.width/2):rect.left,card?rect.top+Math.min(28,rect.height/2):rect.bottom)
  return true
@@ -457,27 +458,20 @@ function deleteBoardMenu(card=null){
 function deleteBoardItem(card,compact=false){
  const child=boardHeader(card.childId)
  if(!child||child.parentId!==b.id||child.id===b.id)return ''
- return item('deleteBoardDirect','trash',compact?'直接删除':'直接删除 Board',`aria-label="直接删除 Board" data-id="${esc(card.id)}" data-child="${esc(child.id)}"`,'danger')
+ return item('deleteBoardDirect','trash',compact?uiText('直接删除'):uiText('直接删除 Board'),`aria-label="${uiText('直接删除 Board')}" data-id="${esc(card.id)}" data-child="${esc(child.id)}"`,'danger')
 }
 function confirmBoardDeletion(cardId,childId){
  const owner=b,child=boardHeader(childId)
  const valid=()=>b===owner&&child&&child!==owner&&child.parentId===owner.id&&
    boardHeader(childId)===child&&here(cardId)?.type==='board'&&here(cardId).childId===childId&&
    owner.items.filter(n=>n.type==='board'&&n.childId===childId).length===1
- if(!valid()){toast('Board 关联已变化，请重新选择');return}
- if(fileRead){toast('请等文件导入完成后再删除');return}
- const nested=data.boards.filter(t=>t.parentId===childId).length
- const keep=nested?'下一级的 '+nested+' 个 Board 将保留在「我的画布」中。':''
- const refs=owner.items.some(n=>n.rows?.some(r=>r.ref===cardId))?'引用此 Board 的条件将变为未完成。':''
- confirmAction('直接删除 Board？',
-   '将永久删除「'+esc(child.title)+'」、其中的内容、入口卡片和自动存档。'+keep+refs+'此操作无法撤销。',async()=>{
-     if(!valid()||switching||fileRead||atlas){toast('画布状态已变化，请重新选择');return}
-     if(await activate(owner,[],childId))toast(nested?'已删除 Board，下一级画布已保留':'已删除 Board')
-   },'永久删除')
- modal.querySelector('.actions [data-a=cancel]').focus()
+ if(!valid()){toast(uiText('Board 关联已变化，请重新选择'));return}
+ if(fileRead){toast(uiText('请等文件导入完成后再删除'));return}
+ const refs=owner.items.some(n=>n.rows?.some(r=>r.ref===cardId))?uiText('引用此 Board 的条件将变为未完成。'):''
+ boardRemovalDialog([childId],{title:uiText('直接删除 Board？'),valid,refs})
 }
 function eraseCurrentBoard(){
- confirmAction('删除当前画布','当前画布及其自动存档将被永久删除。下一级 Board 会保留在「我的画布」中。',removeSheet)
+ boardRemovalDialog([b.id],{title:uiText('删除当前画布')})
 }
 function rootLayer(n){
  if(!n?.parent)return n
@@ -511,7 +505,7 @@ function groupedSize(n){
 }
 function liftAsGroup(parent,child){
  const at=parent.items.findIndex(n=>n.type==='board'&&n.childId===child.id)
- if(at<0)throw Error('找不到子画布入口')
+ if(at<0)throw Error(uiText('找不到子画布入口'))
  const portal=parent.items[at]
  const used=new Set(parent.items.map(n=>n.id))
  if(child.items.some(n=>used.has(n.id)))child=cloneBoard(child)
@@ -601,10 +595,10 @@ async function unpackBoard(id){
    archiveChain=archiveChain.then(()=>discardFile(child.id)).catch(()=>{})
    showOpenedSheet(index,parent)
    pickCard(group);queueArchive(latestSheet)
-   toast('已转为分组，内容已移到上一级')
+   toast(uiText('已转为分组，内容已移到上一级'))
    return true
  }catch{
-   toast('转换未完成，请检查本机存储和原始附件')
+   toast(uiText('转换未完成，请检查本机存储和原始附件'))
    return false
  }finally{switching=false;document.body.removeAttribute('data-opening')}
 }
@@ -739,7 +733,7 @@ async function copySheetParts(src,dest,items,pairs){
  if(!refs.size)return
  for(const [key,blob] of await handlesFor(src,refs)){
    if(blob instanceof Blob)pairs.push([bodyKey(dest,key),blob])
-   else throw Error('缺少原始附件')
+   else throw Error(uiText('缺少原始附件'))
  }
 }
 async function groupToBoard(group){
@@ -751,7 +745,7 @@ async function groupToBoard(group){
  ids.delete(group.id)
  for(const n of b.items)if(n.inkOwner===group.id)ids.delete(n.id)
  if(crossesSelection({items:b.items,edges:[]},ids)){
-   toast('请将关联的目标、条件或进度卡一起分组后再转换')
+   toast(uiText('请将关联的目标、条件或进度卡一起分组后再转换'))
    return false
  }
  // The group frame is free. Its replacement portal uses one parent
@@ -807,13 +801,178 @@ async function groupToBoard(group){
    }
    undoStack=[];redoStack=[];lastField=null;lastTap={time:0}
    selected.clear();mode='select';source='';panel='';active='';filter='all'
-   render();pickCard(portal);storageState(true,'已自动保存在本机')
+   render();pickCard(portal);storageState(true,uiText('已自动保存在本机'))
    queueArchive(child);queueArchive(latestSheet)
-   toast('已转为 Board，原内容保留在子画布中')
+   toast(uiText('已转为 Board，原内容保留在子画布中'))
    return true
  }catch{
-   toast('转换未完成，请检查本机存储和原始附件')
+   toast(uiText('转换未完成，请检查本机存储和原始附件'))
    return false
  }finally{switching=false;document.body.removeAttribute('data-opening')}
 }
 
+
+// Directory operations only need the catalog. Never decode another board's
+// images to list it or change its view settings.
+function manageBoards(chosen=new Set(),filterText=''){
+ if(switching||atlas||!ready)return
+ closeWireCaption();endTyping();dismissContext();stopOrbit();stopFly()
+ if(panel)closePanel()
+ if(mode!=='select')changeMode('select')
+ if(modal.open)modal.close()
+ const rows=directoryRows(data.boards)
+ const titles=rows.map(r=>String(r.t.title||uiText('未命名画布')).toLocaleLowerCase())
+ const html=rows.map(({t,level,unique,parent},i)=>{
+   const name=esc(t.title||uiText('未命名画布')),parentName=esc(parent?.t.title||'')
+   return `<label class="manageRow" style="--level:${Math.min(level,5)}">
+     <input type="checkbox" data-row="${i}" ${unique?'':'disabled'} ${unique&&chosen.has(t.id)?'checked':''}>
+     ${ic(level?'board':'plane',17)}<span class="manageName"><b class="ellipsis" dir="auto">${name}</b>${parent?`<small class="ellipsis" dir="auto">↳ ${parentName}</small>`:''}</span>
+     ${t.id===b.id?`<small class="here">${uiText('当前画布')}</small>`:''}
+     <small>${t.view?.three?'3D':'2D'} · ${t.items?.length??t.count??0} ${uiText('项')}</small></label>`
+ }).join('')
+ showModal(uiText('画布管理'),`<div class="manageBoards">
+   <label class="manageSearch">${ic('search',16)}<input type="search" placeholder="${uiText('搜索画布')}" aria-label="${uiText('搜索画布')}" autocomplete="off"></label>
+   <div class="spread manageTools"><label><input type="checkbox" id="manageAll"><span></span></label><small aria-live="polite"></small></div>
+   <div class="manageList">${html}<p hidden>${uiText('没有匹配的画布')}</p></div>
+   <div class="manageActions"><button type="button" class="secondary" id="managePrefs">${ic('tune',17)}${uiText('批量设置')}</button><button type="button" class="secondary danger" id="manageDelete">${ic('trash',17)}${uiText('批量删除')}</button></div>
+ </div>`,null,uiText('完成'))
+ const search=modal.querySelector('[type=search]'),all=$('#manageAll'),prefsBtn=$('#managePrefs'),del=$('#manageDelete')
+ const boxes=[...modal.querySelectorAll('[data-row]')],status=modal.querySelector('.manageTools small')
+ const empty=modal.querySelector('.manageList p')
+ const update=()=>{
+   const term=search.value.trim().toLocaleLowerCase()
+   let visible=0,ticked=0
+   for(const [i,box] of boxes.entries()){
+     const hide=term!==''&&!titles[i].includes(term)
+     if(box.parentNode.hidden!==hide)box.parentNode.hidden=hide
+     if(hide||box.disabled)continue
+     visible++
+     if(box.checked)ticked++
+   }
+   empty.hidden=visible>0;all.disabled=!visible
+   all.checked=!!visible&&ticked===visible;all.indeterminate=ticked>0&&ticked<visible
+   all.nextElementSibling.textContent=term?uiText('全选搜索结果'):uiText('全选')
+   const hidden=chosen.size-ticked
+   status.textContent=uiText('已选')+' '+chosen.size+' / '+rows.length+
+     (hidden?' · '+uiText('筛选外 {n} 张').replace('{n}',hidden):'')
+   prefsBtn.disabled=del.disabled=!chosen.size
+ }
+ all.onchange=()=>{
+   for(const [i,box] of boxes.entries()){
+     if(box.disabled||box.parentNode.hidden)continue
+     box.checked=all.checked
+     if(box.checked)chosen.add(rows[i].t.id)
+     else chosen.delete(rows[i].t.id)
+   }
+   update()
+ }
+ modal.querySelector('.manageList').onchange=e=>{
+   const box=e.target,node=rows[Number(box.dataset.row)]
+   if(!node?.unique)return
+   if(box.checked)chosen.add(node.t.id)
+   else chosen.delete(node.t.id)
+   update()
+ }
+ search.value=filterText;search.oninput=update
+ search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+ const back=()=>manageBoards(chosen,search.value)
+ prefsBtn.onclick=()=>{if(chosen.size)boardSettingsDialog([...chosen],back)}
+ del.onclick=()=>{if(chosen.size)boardRemovalDialog([...chosen],{back})}
+ update()
+}
+function managerBack(back){
+ if(!back)return
+ const button=modal.querySelector('.actions [data-a=cancel]')
+ button.textContent=uiText('返回')
+ button.onclick=e=>{e.stopPropagation();back()}
+}
+function boardSettingsDialog(ids,back){
+ const choices=(key,title,options)=>`<label><span>${title}</span><select data-option="${key}"><option value="">${uiText('保持不变')}</option>${options.map(([k,label])=>`<option value="${k}">${label}</option>`).join('')}</select></label>`
+ const visible=[['on',uiText('显示')],['off',uiText('隐藏')]]
+ modal.close()
+ showModal(uiText('批量设置'),`<div class="manageSettings">
+   <p class="tiny">${uiText('已选')} ${ids.length}</p>
+   ${choices('three',uiText('视图模式'),[['off','2D'],['on','3D']])}
+   ${choices('grid',uiText('显示网格'),visible)}
+   ${choices('marks',uiText('显示批注卡片'),visible)}
+   ${choices('faces',uiText('3D 卡片朝向'),[['front',uiText('卡片始终正对视线')],['backs',uiText('显示卡片背面')],['one',uiText('仅显示正面')]])}
+ </div>`,()=>{
+   if(apply.disabled)return false
+   applyBoardSettings(ids,Object.fromEntries(fields.map(el=>[el.dataset.option,el.value])))
+ },uiText('应用设置'))
+ const fields=[...modal.querySelectorAll('[data-option]')],apply=modal.querySelector('[type=submit]')
+ apply.disabled=true
+ for(const el of fields)el.onchange=()=>{apply.disabled=!fields.some(f=>f.value)}
+ managerBack(back)
+}
+function setBoardView(t,changes){
+ const v=t.view
+ if(['on','off'].includes(changes.three))v.three=changes.three==='on'
+ if(['on','off'].includes(changes.grid))v.grid=changes.grid==='on'
+ if(['on','off'].includes(changes.marks))t.hideMarks=changes.marks==='off'
+ if(['front','backs','one'].includes(changes.faces)){
+   v.front=changes.faces==='front';v.backs=changes.faces==='backs'
+ }
+}
+async function applyBoardSettings(ids,changes){
+ if(!ready||switching||atlas||!ids?.length)return false
+ if(fileRead){toast(uiText('正在保存，请稍后再试'));return false}
+ const chosen=new Set(ids),owner=b
+ try{
+   prepareSheetChange()
+   document.body.setAttribute('data-opening','')
+   if(!await save())return false
+   const index=indexFor(data.boards,b.id)
+   const edited=index.boards.filter(t=>chosen.has(t.id))
+   if(owner!==b||edited.length!==chosen.size){toast(uiText('画布状态已变化，请重新选择'));return false}
+   for(const t of edited)setBoardView(t,changes)
+   // readSheet overlays the authoritative catalog view onto each stored
+   // body. Publish live changes only after the directory commit succeeds.
+   await putBatch([[catalogKey,index]])
+   data.time=index.time
+   for(const t of data.boards)if(chosen.has(t.id))setBoardView(t,changes)
+   if(chosen.has(b.id)){
+     if(latestSheet?.id===b.id)setBoardView(latestSheet,changes)
+     if(queuedFile?.id===b.id)setBoardView(queuedFile,changes)
+     selected.clear();lastField=null;syncViewEffects();render()
+   }
+   storageState(true,uiText('已自动保存在本机'))
+   toast(uiText('已更新 {n} 张画布').replace('{n}',chosen.size))
+   return true
+ }catch{toast(uiText('画布设置保存失败，请重试'));return false}
+ finally{switching=false;document.body.removeAttribute('data-opening')}
+}
+// Preview the exact deletion set. Any descendants outside that set become
+// independent only if their immediate parent was explicitly selected.
+function boardRemovalDialog(ids,{title,valid,back,refs=''}={}){
+ const owner=b,keep=boardRemovalPlan(ids)
+ if(!keep){toast(uiText('画布状态已变化，请重新选择'));return}
+ if(fileRead){toast(uiText('请等文件导入完成后再删除'));return}
+ const remove=keep.detached.size?boardRemovalPlan(ids,true):keep
+ const extra=remove.ids.size-keep.ids.size
+ const affected=data.boards.filter(t=>remove.ids.has(t.id))
+ const include=extra?`<label class="manageCascade"><input type="checkbox" id="deleteDescendants"><span>${uiText('一并删除下级 Board（含所有层级）')} (+${extra})</span></label>`:''
+ if(modal.open)modal.close()
+ showModal(title||uiText('批量删除'),`<div class="manageRemoval">
+   <p class="removalNames" dir="auto"></p>${include}
+   <p class="removalCount" aria-live="polite"></p>
+   <p class="tiny">${refs}${uiText('画布内容和自动存档将永久删除，无法撤销。')}</p></div>`,async()=>{
+     if(owner!==b||valid&&!valid()){toast(uiText('画布状态已变化，请重新选择'));return}
+     const cascade=!!box?.checked
+     if(await removeBoardSet(ids,cascade,displayed))toast(uiText('已删除 {n} 张画布').replace('{n}',displayed.ids.size))
+   },uiText('永久删除'),true)
+ const box=$('#deleteDescendants'),summary=modal.querySelector('.removalCount')
+ let displayed
+ function refresh(){
+   displayed=box?.checked?remove:keep
+   modal.querySelector('.removalNames').textContent=affected.filter(t=>displayed.ids.has(t.id))
+     .map(t=>t.title||uiText('未命名画布')).join(' · ')
+   let text=uiText('将删除 {n} 张画布。').replace('{n}',displayed.ids.size)
+   if(displayed.detached.size)text+=' '+uiText('{n} 个 Board 将保留为独立画布。').replace('{n}',displayed.detached.size)
+   if(displayed.ids.size===data.boards.length)text+=' '+uiText('将新建一张空白画布。')
+   summary.textContent=text
+ }
+ if(box)box.onchange=refresh
+ refresh();managerBack(back)
+ modal.querySelector('.actions [data-a=cancel]').focus()
+}

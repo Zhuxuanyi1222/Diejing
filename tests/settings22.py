@@ -1,4 +1,3 @@
-from pathlib import Path
 from boards import start,wait,sync_playwright
 import sys
 def run(pw,m):
@@ -11,7 +10,7 @@ def run(pw,m):
   loc.tap() if m else loc.click()
   p.wait_for_timeout(75)
  def snap(s):
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path='screenshots/'+s+'.png',scale='css')
+  if m and 'extracted' not in sys.argv[1]:p.screenshot(path='qa104p27/'+s+'.png',scale='css')
  def tab(s):hit('[data-a=prefTab][data-page='+s+']')
  ok='#modal button[type=submit]'
  cancel='#modal .actions [data-a=cancel]'
@@ -24,19 +23,17 @@ def run(pw,m):
    applyPrefs();render();openPanel('preferences')
  }""")
  assert ev("prefs().performanceGlobal&&fast2D()&&fast3D()&&shape().borderRadius==='0px'&&!prefs().glass&&!prefs().glass3D&&!prefs().cardGlass")
- assert p.locator('[data-key=performanceGlobal]').is_enabled()
+ assert p.locator('[data-key=performanceGlobal]').count()==1
+ assert p.locator('section[data-page=look] [data-key=performanceGlobal]').count()==0
  assert ev("$$('.prefTabs button').every(n=>n.scrollWidth<=n.clientWidth+1)")
  snap('switch')
  tab('labs')
+ performance=p.locator('section[data-page=labs] [data-key=performanceGlobal]')
+ assert performance.is_visible() and performance.is_enabled() and performance.get_attribute('aria-checked')=='true'
  assert p.locator('section[data-page=look] [data-key=glass]').count()==0
- hit('[data-key=glass]');snap('warning')
- assert ev("modal.open&&modal.textContent.includes('卡顿')&&!prefs().glass")
- hit(cancel)
- assert ev("!modal.open&&!prefs().glass")
+ assert ev("!drawer.textContent.includes('卡顿')&&!$('#crowdReminderAt')")
  for k in ('glass','cardGlass','glass3D'):
   hit('[data-key='+k+']')
-  assert ev("modal.open&&modal.textContent.includes('卡顿')&&!prefs()."+k)
-  hit(ok)
   assert ev("!modal.open&&prefs()."+k)
  snap('labs')
  for k in ('frost','clear'):
@@ -55,7 +52,7 @@ def run(pw,m):
  tab('labs')
  hit('[data-key=glass]')
  assert ev("!modal.open&&!prefs().glass&&document.documentElement.dataset.cardGlass==='false'")
- print('PASS forced performance, warn before enabling UI and cards, render, persistence, high contrast, disable',m)
+ print('PASS global performance in labs, directly enable UI and card glass, render, persistence, high contrast, disable',m)
  tab('layout')
  ev("prefs().positions={wide:{toolbar:[.22,.33]}};prefs().order=['image','note'];prefs().labels=false;renderPanel(true)")
  def check(s,before,after):
@@ -78,7 +75,7 @@ def run(pw,m):
  ev("openStyleMenu(b.items[0])")
  hit('[data-a=clearStyle]');hit(ok)
  assert ev("!b.items[0].titleColor")
- ev("data.prefs.theme='dark';data.prefs.imagePlaceholders=true;applyPrefs();openPanel('preferences')")
+ ev("data.prefs.theme='dark';data.prefs.performanceGlobal=false;data.prefs.imagePlaceholders=true;applyPrefs();openPanel('preferences')")
  hit('[data-a=resetAll]');snap('ack')
  assert p.locator(ok).is_disabled()
  ev("modal.querySelector('form').requestSubmit()")
@@ -86,7 +83,7 @@ def run(pw,m):
  hit('.resetAck')
  assert not p.locator(ok).is_disabled()
  hit(cancel)
- assert ev("prefs().theme==='dark'&&!modal.open")
+ assert ev("prefs().theme==='dark'&&!prefs().performanceGlobal&&!modal.open")
  hit('[data-a=resetAll]')
  assert p.locator(ok).is_disabled()
  hit('.resetAck input');hit(ok)

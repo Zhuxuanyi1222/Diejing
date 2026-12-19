@@ -297,7 +297,7 @@ int launch(HINSTANCE instance, int show) {
     if (!window) return 1;
     HMENU menu = GetSystemMenu(window, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.0.4 · 开源许可");
+    AppendMenuW(menu, MF_STRING, aboutID, L"叠境 1.1.0 · 开源许可");
     composition = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (composition) boostClock = reinterpret_cast<BoostClock>(
         GetProcAddress(composition, "DCompositionBoostCompositorClock"));

@@ -51,3 +51,75 @@ body #menu.directory{
  #menu.directory :is(.dirCreate,.dirActions){display:grid;grid-template-columns:minmax(0,1fr)}
  #menu.directory .dirActions button{flex-direction:row}
 }
+
+/* Board management shares the directory's hierarchy, row height and colours. */
+#menu.directory .dirHead{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+#menu.directory .dirHead [data-a=manageBoards]{
+ grid-area:1 / 2 / 3 / 3;flex:none;width:auto;min-height:34px;padding:5px 9px;
+ color:var(--accent);background:var(--blueTint);font-size:13px;gap:6px
+}
+#menu.directory .dirHead [data-a=manageBoards]:hover{background:var(--soft)}
+#modal:has(.manageBoards){width:min(492px,calc(100vw - 22px))}
+#modal .manageBoards{display:flex;flex-direction:column;margin-top:13px;gap:5px}
+#modal .manageSearch{
+ display:flex;align-items:center;gap:6px;color:var(--muted);background:var(--soft);
+ border:1px solid transparent;border-radius:11px;padding:0 10px
+}
+#modal .manageSearch:focus-within{border-color:var(--accent)}
+#modal .manageSearch input{
+ margin:0;border:none;background:transparent;box-shadow:none;padding:8px 0;
+ color:var(--ink);font-size:15px;min-height:36px
+}
+#modal .manageTools{min-height:36px;padding:0 9px;font-size:13px}
+#modal .manageTools label,#modal .manageRow,#modal .manageCascade{
+ display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;min-height:36px
+}
+#modal :is(.manageBoards,.manageCascade) input[type=checkbox]{
+ appearance:auto;margin:0;padding:0;width:17px;height:17px;flex:none;box-shadow:none;accent-color:var(--accent);cursor:pointer
+}
+#modal .manageList{
+ max-height:min(396px,46vh);max-height:clamp(90px,calc(100dvh - 306px),396px);
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ border-block:1px solid var(--line);padding:5px 0
+}
+#modal .manageRow{
+ gap:7px;padding:6px 9px;min-height:40px;border-radius:10px;font-size:14px
+}
+#modal .manageRow ui-icon{margin-left:calc(var(--level)*9px);color:var(--tone);flex:none}
+#modal .manageRow:hover{background:var(--soft)}
+#modal .manageRow:has(input:checked){background:var(--blueTint)}
+#modal .manageRow:has(input:disabled){opacity:.6}
+#modal .manageName{flex:1;min-width:0}
+#modal .manageName b{font-weight:520}
+#modal .manageBoards small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#modal .manageRow .here{color:var(--accent);font-size:11px}
+#modal .manageRow>small{flex:none;white-space:nowrap}
+#modal .manageActions{display:flex;gap:8px;margin-top:9px}
+#modal .manageActions button{flex:1;min-width:0;white-space:normal;min-height:38px;padding:6px;line-height:1.25}
+#modal .manageActions .danger{color:var(--danger)}
+#modal .manageActions button:disabled{opacity:.4}
+#modal .manageSettings label{
+ display:grid;align-items:center;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+ gap:12px;padding:7px 0;font-size:14px
+}
+#modal .manageSettings select{font-size:14px;text-overflow:ellipsis}
+#modal .manageSettings p,#modal .manageRemoval p{margin:10px 0;line-height:1.5;font-size:14px}
+#modal .manageRemoval .removalNames{color:var(--ink);font-weight:550;overflow-wrap:anywhere;max-height:22vh;overflow:auto}
+#modal .manageRemoval .removalCount{color:var(--ink)}
+#modal .manageRemoval .tiny{font-size:13px}
+#modal .manageCascade{font-size:14px;padding:10px;background:var(--soft);border-radius:10px}
+#modal .manageCascade input{accent-color:var(--danger)}
+#modal .manageCascade:has(input:checked){color:var(--danger)}
+@media(pointer:coarse){
+ #modal .manageRow,#modal .manageActions button,#modal .manageTools label{min-height:44px}
+}
+@media(max-width:420px){
+ #modal .manageRow{gap:5px;padding:6px 4px}
+ #modal .manageRow ui-icon{margin-left:calc(var(--level)*4px)}
+ #modal .manageRow .here{font-size:10px;white-space:normal;max-width:50px}
+ #modal .manageSettings label{gap:6px}
+}
+@media(max-width:330px){
+ #modal .manageRow>small:last-child{display:none}
+ #modal .manageSettings label{grid-template-columns:1fr}
+}

@@ -43,7 +43,7 @@ def run(pw,m):
   assert ev("checkSquare(false)")
   if yaw>0:assert ev("!!$('.onBack .backPanel')")
   wait(p,'!gridPlane.busy&&!gridPlane.next')
-  if m and 'android' in ' '.join(sys.argv[1:]) and Path('screenshots').is_dir():p.screenshot(path=f'screenshots/square-{yaw}.png',scale='css')
+  if m and 'android' in sys.argv[1]:p.screenshot(path=f'qa104p27/square-{yaw}.png',scale='css')
   assert ev("""()=>{
     sphereMoving=true
     for(let j=0;j<6;j++){b.view.yaw+=.03;layout();checkSquare(true)}

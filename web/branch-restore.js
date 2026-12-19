@@ -31,17 +31,17 @@ async function readArchiveSheet(file,id){
        if(!mime){
          const comma=piece.indexOf(',')
          head+=comma<0?piece:piece.slice(0,comma+1)
-         if(head.length>256)throw Error('附件格式错误')
+         if(head.length>256)throw Error(uiText('附件格式错误'))
          if(comma>=0){
-           if(!/^data:[\w.+/-]*;base64,$/i.test(head))throw Error('附件格式错误')
+           if(!/^data:[\w.+/-]*;base64,$/i.test(head))throw Error(uiText('附件格式错误'))
            mime=head
          }
          piece=comma<0?'':piece.slice(comma+1)
        }
-       if(!/^[\w+/=]*$/.test(piece))throw Error('附件格式错误')
+       if(!/^[\w+/=]*$/.test(piece))throw Error(uiText('附件格式错误'))
        if(close<0){i=chunk.length;break}
        const stop=cursor+close+1
-       if(!mime)throw Error('附件格式错误')
+       if(!mime)throw Error(uiText('附件格式错误'))
        const token=mime+'AA'+bodies.length
        segments.push(file.slice(keep,start),JSON.stringify(token))
        bodies.push({token,blob:file.slice(start,stop,'application/json')})
@@ -49,11 +49,11 @@ async function readArchiveSheet(file,id){
      }
      cursor+=i
    }
-   if(start>=0)throw Error('附件不完整')
+   if(start>=0)throw Error(uiText('附件不完整'))
    if(bodies.length){segments.push(file.slice(keep));file=new Blob(segments)}
  }
  const raw=JSON.parse(await file.text()),source=raw?.boards?.[0]
- if(raw?.boards?.length!==1||source?.id!==id)throw Error('画布存档不匹配')
+ if(raw?.boards?.length!==1||source?.id!==id)throw Error(uiText('画布存档不匹配'))
  const [copy]=imported(raw),pairs=[]
  let index=0
  for(const [i,n] of copy.items.entries()){
@@ -65,12 +65,12 @@ async function readArchiveSheet(file,id){
    if(n.type==='image'&&Number.isSafeInteger(pixels)&&pixels>0)n._pixelCount=pixels
    if(!bodies.length)continue
    const entry=bodies[index++]
-   if(entry?.token!==n.data)throw Error('附件索引不匹配')
+   if(entry?.token!==n.data)throw Error(uiText('附件索引不匹配'))
    n.data=''
    n._lazy={key:uid(),field:'data',length:entry.blob.size-2}
    pairs.push([bodyKey(copy.id,n._lazy.key),entry.blob])
  }
- if(index!==bodies.length)throw Error('附件数量不匹配')
+ if(index!==bodies.length)throw Error(uiText('附件数量不匹配'))
  return {copy,pairs,parentId:source.parentId}
 }
 async function restoredChild(id,parentId,header){
@@ -86,13 +86,13 @@ async function restoredChild(id,parentId,header){
  }catch{}
  // Older local archives can still refer to subsequently detached children.
  // A matching archive is safe to copy. Never use a different live branch.
- if(header?.parentId!==parentId)throw Error('找不到匹配的子画布')
+ if(header?.parentId!==parentId)throw Error(uiText('找不到匹配的子画布'))
  const copy=cloneBoard(await readSheet(header)),pairs=[]
  const keys=new Set(copy.items.filter(n=>n._lazy).map(n=>n._lazy.key))
  const values=await handlesFor(id,keys)
  for(const key of keys){
    const blob=values.get(key)
-   if(!(blob instanceof Blob))throw Error('缺少附件')
+   if(!(blob instanceof Blob))throw Error(uiText('缺少附件'))
    pairs.push([bodyKey(copy.id,key),blob])
  }
  return {copy,pairs,live:true}
@@ -104,7 +104,7 @@ async function restoreBoardArchive(file,owner=b){
  const directory=new Map(data.boards.map(t=>[t.id,t]))
  const sheets=[root.copy],blobs=root.pairs
  let missed=0,live=0
- root.copy.title+=' · 恢复'
+ root.copy.title+=` ${uiText('· 恢复')}`
  for(const parent of queue){
    for(const portal of parent.copy.items){
      if(portal.type!=='board')continue
@@ -127,8 +127,8 @@ async function restoreBoardArchive(file,owner=b){
  }
  if(owner!==b||switching)return false
  if(!await activate(root.copy,sheets,'',blobs))return false
- if(missed)toast('已恢复可用内容，'+missed+' 个子画布无法关联，原画布已保留')
- else if(live)toast('已恢复画布，其中 '+live+' 个子画布使用本机现有内容')
- else if(sheets.length>1)toast('已恢复画布和 '+(sheets.length-1)+' 个子画布')
+ if(missed)toast(uiText('已恢复可用内容，')+missed+` ${uiText('个子画布无法关联，原画布已保留')}`)
+ else if(live)toast(`${uiText('已恢复画布，其中')} `+live+` ${uiText('个子画布使用本机现有内容')}`)
+ else if(sheets.length>1)toast(`${uiText('已恢复画布和')} `+(sheets.length-1)+` ${uiText('个子画布')}`)
  return true
 }

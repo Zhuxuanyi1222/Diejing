@@ -80,3 +80,72 @@ html[data-contrast=true] #menu.context .memoPreview,html[data-contrast=true] .me
  body #menu.context button,body #menu.context .cardFooter button{min-height:34px}
 }
 @media(max-width:260px){body #menu.context.cardPopup .cardActions{grid-template-columns:minmax(0,1fr)}}
+
+/* The editor is in screen space, centered on the projected wire caption. */
+body input#wireCaptionEditor.float{
+ position:fixed;z-index:74;box-sizing:border-box;margin:0;
+ padding:0 9px;height:28px;border-radius:7px;border:1px solid var(--accent);
+ text-align:center;font-size:14px;font-weight:500;line-height:1.35;
+ color:var(--ink);background:var(--panel);box-shadow:var(--lift);
+ -webkit-user-select:text;user-select:text;touch-action:auto;animation:none
+}
+body input#wireCaptionEditor.float:focus{outline:none;box-shadow:0 0 0 3px var(--blueTint),var(--lift)}
+@media(pointer:coarse){body input#wireCaptionEditor.float{height:36px;font-size:16px}}
+
+/* The line editor keeps its draggable panel and uses the dimensions
+   and spacing of the card menu. Give touch users larger hit targets. */
+html body.panel.lineSheet #drawer{
+ --lineChoice:26px;--lineRow:30px;--lineLabel:48px;
+ width:min(258px,calc(100vw - 18px));max-height:calc(100% - 18px);
+ height:auto;border-radius:18px;
+ box-shadow:0 15px 42px var(--shade),0 3px 9px var(--shade),inset 0 1px 0 var(--glint)
+}
+body.lineSheet #drawer #panelHead{min-height:38px;padding:6px 8px 3px 12px}
+body.lineSheet #drawer #panelHead::before{display:none}
+body.lineSheet #drawer #panelHead h2{font-size:14px;font-weight:600}
+body.lineSheet #drawer #panelHead .iconbtn{width:28px;height:28px;min-height:28px}
+body.lineSheet #drawer #panelBody{padding:0 10px 6px;user-select:none}
+body.lineSheet #drawer .lineTitle{
+ display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;
+ gap:7px;padding:0 2px 5px;margin:0 0 6px;border-bottom:1px solid var(--line);
+ font-size:12px;color:var(--muted);text-align:center
+}
+body.lineSheet #lineSample{width:100%;height:21px;overflow:visible}
+body.lineSheet #drawer .lineFields{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+body.lineSheet #drawer .lineFields section{
+ display:grid;grid-template-columns:var(--lineLabel) minmax(0,1fr);
+ align-items:center;gap:5px;min-height:var(--lineRow)
+}
+body.lineSheet #drawer .lineFields h3{font-size:13px;font-weight:500;line-height:1.25;color:var(--body);padding-left:2px}
+body.lineSheet #drawer .choices{display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--soft)}
+body.lineSheet #drawer .choices button{
+ flex:1;min-width:0;min-height:var(--lineChoice);padding:1px;border-radius:8px;
+ font-size:13px;line-height:1.25;white-space:normal;color:var(--muted)
+}
+body.lineSheet #drawer .choices button svg{max-width:100%;pointer-events:none}
+body.lineSheet #drawer .choices button:hover{color:var(--ink)}
+body.lineSheet #drawer .choices button[aria-pressed=true]{
+ color:var(--ink);font-weight:600;background:var(--panel);
+ box-shadow:0 1px 4px #1423381b,0 0 0 .5px #1720380a
+}
+body.lineSheet #drawer .lineFields .line{min-width:0;gap:5px}
+body.lineSheet #drawer #lineWidth{flex:1;min-width:0;height:var(--lineRow);cursor:ew-resize;touch-action:none}
+body.lineSheet #lineWeight{width:44px;flex:none;color:var(--muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+body.lineSheet #drawer .lineSwatch{padding:2px;flex:none}
+body.lineSheet #drawer #lineColor{width:calc(var(--lineRow) - 6px);height:calc(var(--lineRow) - 6px)}
+body.lineSheet #drawer .linePaint .colorCode{padding:0 6px;min-width:0;min-height:var(--lineRow);font-size:13px;flex:1}
+body.lineSheet #drawer .colorCode:focus-within{outline:1px solid var(--accent)}
+body.lineSheet #drawer [data-a=autoLineColor]{font-size:13px;min-width:44px;min-height:var(--lineRow);color:var(--body)}
+body.lineSheet #drawer [data-a=autoLineColor][aria-pressed=true]{color:var(--accent);background:var(--blueTint)}
+body.lineSheet #drawer .lineFooter{display:flex;gap:4px;margin-top:6px;padding-top:4px;border-top:1px solid var(--line)}
+body.lineSheet #drawer .lineFooter button{flex:1;gap:5px;min-height:var(--lineRow);font-size:13px}
+body.lineSheet #drawer .lineFooter ui-icon{width:15px;height:15px}
+html[data-contrast=true] body.lineSheet #drawer button[aria-pressed=true]{outline:1px solid var(--ink)}
+@media(pointer:coarse){
+ html body.panel.lineSheet #drawer{--lineChoice:34px;--lineRow:38px;width:min(280px,calc(100vw - 18px))}
+ body.lineSheet #drawer #panelHead .iconbtn{width:34px;height:34px}
+}
+@media(max-width:260px){
+ body.lineSheet #drawer .lineFields section{grid-template-columns:minmax(0,1fr);gap:2px}
+ body.lineSheet #drawer .lineFooter button{white-space:normal}
+}
