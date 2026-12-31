@@ -2,7 +2,14 @@
 
 叠境是一款离线目标画布。把目标拆成必要条件，按权重追踪完成进度。文字、待办、图片、表格、进度卡和批注可以自由排布、连线和收纳。你可以在平面上编辑，也可以切到 3D 环绕查看。首次打开时画布为空。
 
-## 下载叠境 1.1.0
+## 1.1.2 手写笔和多笔批注
+
+- 批注工具栏默认在底部。支持快速调节粗细、24 种预设颜色、自定义颜色、手写笔压感和防误触。
+- 进入批注到点「完成」之间的笔迹可整体移动、缩放、复制和删除。橡皮擦与撤销可逐笔修改，首笔决定跟随哪张卡片。
+- 任务栏显示 Board 时，「插入」不再重复显示这个入口。
+- 本次从已发布给用户的 1.1.2 安装包恢复 Android 和共享界面源码。桌面端按相同差异同步。Android 手写笔版采用独立包名 `studio.diejing.pencil`，和 1.1.0 之间需导出、导入画布来迁移。
+
+## 历史下载 1.1.0
 
 [Android 安装包](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.1.0/Diejing-1.1.0.apk) · [Windows x64 程序](https://github.com/Zhuxuanyi1222/Diejing/releases/download/v1.1.0/Diejing-1.1.0-windows-x64.exe) · [发布说明与源码](https://github.com/Zhuxuanyi1222/Diejing/releases/tag/v1.1.0)
 
@@ -39,8 +46,8 @@
 
 ## 安装与数据
 
-- Windows 运行 `Diejing-1.1.0-windows-x64.exe`，沿用原版用户数据目录。使用前请备份画布并关闭旧程序。
-- 此次提供的 Android 版与 1.0.7 至 1.0.9 的包名 `studio.diejing.canvas` 和签名一致，可直接更新这三个版本。使用 1.0.5 的用户可并存安装，请保留旧版，从「设置 → 数据」导出全部画布，再在新版导入。两个安装实例不会自动同步数据。
+- Windows 运行 `Diejing-1.1.2-windows-x64.exe`，沿用原版用户数据目录。使用前请备份画布并关闭旧程序。
+- 历史版本 1.1.0与 1.0.7 至 1.0.9 的包名 `studio.diejing.canvas` 和签名一致，可直接更新这三个版本。使用 1.0.5 的用户可并存安装，请保留旧版，从「设置 → 数据」导出全部画布，再在新版导入。两个安装实例不会自动同步数据。
 - 旧版无法完整读取进度条引用和关系说明，请保留原始备份。
 
 ## 1.0.5 更新
@@ -82,7 +89,7 @@
 
 ## Windows 运行
 
-运行 `Diejing-1.1.0-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
+运行 `Diejing-1.1.2-windows-x64.exe`。目标平台为 Windows 10 / 11 x64，需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果缺少运行时，应用会询问是否打开微软的下载页面。安装好运行时后，画布可离线使用。应用没有数字签名。
 
 首次启动会把程序资源解包到当前用户的 `%LOCALAPPDATA%\Diejing\App-*` 目录。WebView2 的用户数据保存在同级的 `Profile` 目录。移动 EXE 不会转移画布数据。通过窗口系统菜单可查看开源许可。
 
@@ -104,17 +111,17 @@
 
 ## 构建 Android 安装包
 
-使用经过哈希校验的叠境 1.0.5 APK 构建独立安装包。原生文件桥接、刷新率适配和图标均沿用该版本。
+使用经过哈希校验的叠境 1.1.0 APK 构建独立安装包。原生文件桥接、刷新率适配和图标均沿用该版本。
 
 ```sh
-python build_android.py Diejing-1.0.5.apk --standalone
+python build_android.py Diejing-1.1.0.apk --pen
 ```
 
-输出文件为 `out/Diejing-1.1.0-unsigned.apk`，请用 Android SDK 的 `apksigner` 签名。源码中不含签名私钥。不传 `--standalone` 时沿用原包名 `studio.diejing.tryout`，只有使用原发布签名才能覆盖安装旧版。
+输出文件为 `out/Diejing-1.1.2-unsigned.apk`，请用 Android SDK 的 `apksigner` 签名。源码中不含签名私钥。不传 `--pen` 时沿用所用 1.1.x 外壳的原包名，只有使用原发布签名才能覆盖安装旧版。
 
 ## 构建 Windows 程序
 
-已有原版 1.0.5 的 Windows x64 程序时，可运行 `python package_windows.py Diejing-1.0.5-windows-x64.exe`。脚本校验原版哈希后，更新程序资源、版本号和资源目录。以下为从 C++ 源码构建的方法。
+已有原版 1.1.0 的 Windows x64 程序时，可运行 `python package_windows.py Diejing-1.1.0-windows-x64.exe`。脚本校验原版哈希后，更新程序资源、版本号和资源目录。以下为从 C++ 源码构建的方法。
 
 需要 Python 3.10 或更高版本和 Zig 0.13.0。可使用 Windows、Linux 或 macOS 构建 Windows x64 程序。在项目根目录运行
 

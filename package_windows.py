@@ -1,4 +1,4 @@
-"""Refresh resources in the project's own unsigned 1.0.5 Windows desktop shell.
+"""Refresh resources in the project's own unsigned 1.1.0 Windows desktop shell.
 
 No SDK download required. build.py remains the normal build from C++ sources.
 This packaging path is pinned to the release shell, including its asset order.
@@ -6,7 +6,7 @@ This packaging path is pinned to the release shell, including its asset order.
 import hashlib,struct,sys
 from pathlib import Path
 from build import NAME,OUT,ROOT,WEB
-SHA='3bc01c6585a3ebb2bfc47aac8c38774f90d310e077cad18ddb24d5672462cb34'
+SHA='e49c4514a5f65ff9a887d3afce7f89ff3e3e60aa9da91c3205a5d6b669bca5ea'
 def u32(data,p):return struct.unpack_from('<I',data,p)[0]
 def put(data,p,n):struct.pack_into('<I',data,p,n)
 def wide(s):return s.encode('utf-16le')
@@ -32,7 +32,8 @@ def parts(exe):
 
 def pack(base):
     raw=base.read_bytes()
-    assert hashlib.sha256(raw).hexdigest()==SHA
+    if hashlib.sha256(raw).hexdigest()!=SHA:
+        raise ValueError('需要原版 Diejing 1.1.0 Windows x64 程序')
     opt,rs,rel=parts(raw)
     assert u32(raw,opt+144)==0
     rva,start,end=u32(raw,rs+12),u32(raw,rs+20),u32(raw,rel+20)
@@ -49,14 +50,14 @@ def pack(base):
         if t==10 and i>=202:
             datum=(ROOT/'web'/WEB[i-202]).read_bytes()
         if t==24:
-            datum=datum.replace(b'1.0.5.0',b'1.1.0.0')
+            datum=datum.replace(b'1.1.0.0',b'1.1.2.0')
         if t==16:
-            datum=bytearray(datum.replace(wide('1.0.5'),wide('1.1.0')))
+            datum=bytearray(datum.replace(wide('1.1.0'),wide('1.1.2')))
             sig=datum.index(bytes.fromhex('bd04effe'))
             # VS_FIXEDFILEINFO stores both versions in two WORD pairs.
             for f in (8,16):
-                assert struct.unpack_from('<II',datum,sig+f)==(1<<16,5<<16)
-                struct.pack_into('<II',datum,sig+f,(1<<16)|1,0)
+                assert struct.unpack_from('<II',datum,sig+f)==((1<<16)|1,0)
+                struct.pack_into('<II',datum,sig+f,(1<<16)|1,2<<16)
         assets.extend(bytes(-len(assets)%8))
         struct.pack_into('<II',assets,entry,rva+len(assets),len(datum))
         assets.extend(datum)
@@ -66,7 +67,7 @@ def pack(base):
     for i,n in enumerate(['WebView2Loader.dll','Licenses.txt']+list(WEB),200):
         ident.update(n.encode());ident.update(hashlib.sha256(expected[10,i]).digest())
     # Keep Diejing's window class, single-instance mutex, WebView profile and host.
-    for a,b,count in [('1.0.5','1.1.0',1),('App-be20e1e2ca9470ef','App-'+ident.hexdigest()[:16],1)]:
+    for a,b,count in [('1.1.0','1.1.2',1),('App-0d716a28f43a100e','App-'+ident.hexdigest()[:16],1)]:
         assert len(a)==len(b) and hdr.count(wide(a))==count
         hdr=hdr.replace(wide(a),wide(b))
     # The release has only a relocation table after its resource payload.

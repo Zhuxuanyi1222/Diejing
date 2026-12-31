@@ -154,6 +154,28 @@ function importedEdge(e){
  if(Array.isArray(e.parallel))out.parallel=e.parallel.map(x=>({...importedLine(x),reverse:!!x?.reverse}))
  return out
 }
+// Ink coordinates are local to the first stroke. A later stroke may span
+// both ends of the ±1e6 board, plus the padding on either side.
+const inkExtent=4e6
+const inkKinds=['pen','marker','arrow','line','rect','ellipse','triangle','diamond','doubleArrow']
+const isInkColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
+function importedStroke(t,extra=false){
+ if(!Array.isArray(t?.paths))return null
+ if(extra&&(!inkKinds.includes(t.kind)||!t.paths.length))return null
+ const kind=inkKinds.includes(t.kind)||t.kind==='text'?t.kind:'pen'
+ const paths=[]
+ for(const p of t.paths){
+   if(!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return null
+   paths.push([clamp(p[0],-inkExtent,inkExtent),clamp(p[1],-inkExtent,inkExtent)])
+ }
+ const stroke={kind,paths,line:val(t.line,.01,1500,3)}
+ if(paths.length&&(kind==='pen'||kind==='marker')&&Array.isArray(t.pressures)&&
+    t.pressures.length===paths.length&&t.pressures.every(Number.isFinite)){
+   stroke.pressures=t.pressures.map(p=>clamp(p,0,1))
+ }
+ if(extra&&isInkColor(t.textColor))stroke.textColor=t.textColor
+ return stroke
+}
 function imported(raw){
  if(raw.app!=='diejing'||raw.version!==1||!Array.isArray(raw.boards)||!raw.boards.length)throw Error()
  const boards=raw.boards.map(src=>{
@@ -177,7 +199,8 @@ function imported(raw){
      if(Number.isSafeInteger(t.stack2D)&&t.stack2D>=0)n.stack2D=t.stack2D
      n.color=Math.round(val(t.color,0,6))
      if(t.manualSize&&(t.type==='group'||t.type==='pen'))n.manualSize=true
-     n.h=val(t.h,1,1e5,410);n.w=val(t.w,1,1e5,620)
+     const extent=t.type==='pen'&&t.kind!=='text'?inkExtent:1e5
+     n.h=val(t.h,1,extent,410);n.w=val(t.w,1,extent,620)
      for(let k of ['title','text','url','filename','parent','memo'])n[k]=String(t[k]||'')
      if(n.type==='image'||n.type==='file'){
        if(typeof t.data!=='string'||!/^data:[\w.+/-]*;base64,[\w+/=]*$/i.test(t.data))throw Error()
@@ -197,7 +220,7 @@ function imported(raw){
      if(t.conditionUnit!=null)n.conditionUnit=String(t.conditionUnit).slice(0,12)
      if(t.conditionDone!=null)n.conditionDone=!!t.conditionDone
      migrateNote(n)
-     for(const k of ['titleColor','textColor'])if(/^#[0-9a-f]{6}$/i.test(t[k]))n[k]=t[k]
+     for(const k of ['titleColor','textColor'])if(isInkColor(t[k]))n[k]=t[k]
      if(['sans','serif','rounded','mono','local'].includes(t.face))n.face=t.face
      if(n.cells&&Array.isArray(t.cells)&&t.cells.length){
        const cols=t.type==='table'?Math.max(1,t.cells[0].length):2
@@ -206,14 +229,25 @@ function imported(raw){
      }
      if((n.type==='bars'||n.type==='pie')&&Array.isArray(t.chartLinks))n.chartLinks=n.cells.map((_,i)=>String(t.chartLinks[i]||''))
      if(n.type==='pen'){
-       n.kind=['marker','text','arrow','line','rect','ellipse','triangle','diamond','doubleArrow'].includes(t.kind)?t.kind:'pen'
+       const first=importedStroke(t)
+       if(!first)throw Error()
+       Object.assign(n,first)
        if(t.inkBack===true&&t.inkOwner)n.inkBack=true
        if(typeof t.lastInkOwner==='string')n.lastInkOwner=t.lastInkOwner
        if(typeof t.inkOwner==='string')n.inkOwner=t.inkOwner
        if(n.inkOwner&&t.inkOffset)n.inkOffset={x:bound(t.inkOffset.x),y:bound(t.inkOffset.y),z:val(t.inkOffset.z,-100,100)}
-       n.autoText=!!t.autoText;n.pathW=val(t.pathW,.01,1e6,n.w);n.pathH=val(t.pathH,.01,1e6,n.h)
-       n.paths=t.paths.map(p=>[bound(p[0]),bound(p[1])])
-       n.ink=inks.includes(t.ink)?t.ink:inks[0];n.line=val(t.line,.01,1500,3)
+       n.autoText=!!t.autoText
+       n.pathX=val(t.pathX,-inkExtent,inkExtent);n.pathY=val(t.pathY,-inkExtent,inkExtent)
+       n.pathW=val(t.pathW,.01,inkExtent,n.w);n.pathH=val(t.pathH,.01,inkExtent,n.h)
+       if(n.kind!=='text'&&Array.isArray(t.inkParts)){
+         const parts=[]
+         for(const rawPart of t.inkParts){
+           const part=importedStroke(rawPart,true)
+           if(part)parts.push(part)
+         }
+         if(parts.length)n.inkParts=parts
+       }
+       if(!n.textColor&&inks.includes(t.ink))n.textColor=t.ink
      }
      if(n.type==='goal'||n.type==='list')n.rows=t.rows.map(r=>({...row(),line:cleanLine(r.line),kind:n.type==='goal'&&['ref','number'].includes(r.kind)?r.kind:'check',label:String(r.label||''),done:!!r.done,now:num(r.now),total:num(r.total),weight:val(r.weight,1,100,1),unit:String(r.unit||''),ref:String(r.ref||''),cardId:String(r.cardId||'')}))
      return n

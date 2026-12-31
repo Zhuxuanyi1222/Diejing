@@ -35,6 +35,9 @@ header{padding-inline:22px}
 #stage .card[data-measure]::after{background:var(--handle);color:var(--handleInk);right:30px;bottom:3px}
 #stage .card .resizeGrip:before{position:absolute;content:"";inset:-5px}
 #stage.draw .card .resizeGrip{display:none}
+/* Keep the pen on the canvas when crossing nested scroll areas and sliders. */
+#stage.annotating,#stage.annotating *{touch-action:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+#stage.annotating .card :is(input,select,textarea,[contenteditable]){pointer-events:none!important}
 #stage .card:not(.pen,.group,.module){box-shadow:0 1px 2px #080e1b08,0 6px 18px #121c3410;border-color:var(--edge)}
 #stage .card.chosen{outline-color:var(--accent);outline-width:2px;outline-offset:3px}
 #stage .card.module{background:color-mix(in srgb,var(--panel) 78%,transparent);border:2px dashed var(--tone);box-shadow:none;border-radius:17px;width:304px}

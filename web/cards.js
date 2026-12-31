@@ -6,7 +6,13 @@ function cellLabel(n,i,j){
  return n.type==='table'?`${uiText('第')} ${i+1} ${uiText('行第')} ${j+1} ${uiText('列')}`:`${uiText('第')} ${i+1} ${uiText('项')}${j?uiText('数值'):uiText('名称')}`
 }
 function insertItems(atPointer=false){
- return [...new Set([...insertOverflow(),'board','table','progress','module'])] .map(t=>t==='board'&&atPointer?item('fromHere',t,names[t],'data-type="board"'):item(t,t,names[t])).join('')+divider+item('link','link',uiText('链接'))+item('group','group',uiText('分组'))+item('file','file',uiText('添加文件'))
+ // Board follows the dock's overflow policy. At the pointer it also
+ // provides a location-specific action, independent of the dock.
+ const entries=new Set(insertOverflow())
+ if(atPointer)entries.add('board')
+ for(const key of ['table','progress','module'])entries.add(key)
+ return [...entries].map(t=>t==='board'&&atPointer?item('fromHere',t,names[t],'data-type="board"'):item(t,t,names[t])).join('')+
+   divider+item('link','link',uiText('链接'))+item('group','group',uiText('分组'))+item('file','file',uiText('添加文件'))
 }
 function isPlot(n){return n?.type==='bars'||n?.type==='pie'}
 function chartSource(n,i){
@@ -278,7 +284,8 @@ function boxBody(n){
    const cid=`data-id="${c.id}"`,open=!!c.openInBox,image=c.type==='image',label=surfaceTitle(c)
    const thumb=image&&!open&&imageHeld(c)?pausedPicture(c,'boxThumb'):image&&!open?`<img class="boxThumb" data-box-photo="${esc(c.id)}" alt="" decoding="async" draggable="false">`:ic(c.type,17)
    const name=image&&!prefs().imageNames?uiText('图片'):label
-   const preview=open?`<div class="boxPreview${image?' photoPreview':''}">${previewInBox(c)}</div>`:''
+   const penColor=open&&c.type==='pen'&&!prefs().contrast&&safeColor(c.textColor)
+   const preview=open?`<div class="boxPreview${image?' photoPreview':''}"${penColor?` style="--cb:${penColor}"`:''}>${previewInBox(c)}</div>`:''
    return `<div class="boxItem"><div class="stowed"><button class="boxToggle" data-a="peekBox" ${cid} aria-expanded="${open}" aria-label="${open?uiText('收起'):uiText('展开')} ${esc(name)}">${ic(open?'down':'right',15)}${thumb}<span class="ellipsis">${esc(name)}</span></button>${btn('takeOut','unbox',`${uiText('取出')} `+name,'iconbtn',cid)}</div>${preview}</div>`
  }).join('')
  const allOpen=!n.folded&&children.every(c=>c.openInBox)

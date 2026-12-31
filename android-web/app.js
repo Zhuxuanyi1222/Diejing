@@ -177,6 +177,8 @@ function toolsState(){
  selectionBar();refreshOrbit();controls();syncToolbarLayout();renderPorts()
 }
 function changeMode(m){
+ // Only a fresh entry into annotation mode starts a new drawing.
+ inkSession=m==='pen'?{board:b.id,id:uid()}:null
  if(gesture?.type==='box')cancelBox(gesture)
  if(m==='select'&&mode==='select'&&!panel&&!source&&!editor&&selected.size){
    stopOrbit();selected.clear();lastField=null;toolsState();highlight();return
@@ -682,7 +684,7 @@ function startFromList(n){
  renderCards();revealNew(g);pickCard(g);editHere(g,'title');save()
 }
 function showHelp(){
- showModal(uiText('操作指南'),`<p><b>${uiText('画布操作')}</b><br>${uiText('左键拖空白处框选，中键拖动整个视图，滚轮缩放画布。选中卡片后，在卡片内滚动可阅读内容，按住 Ctrl 再滚动仍可缩放画布。手机单指平移，长按空白处松开打开菜单，长按后拖动框选，双指平移和缩放。右键点击画布可一键整理，多选后右键点击所选卡片只整理所选内容。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。')}</p><p><b>${uiText('编辑卡片')}</b><br>${uiText('单击选中，再点文字输入。2D 中点选或拖动卡片即可置顶。3D 中右键或长按卡片可调层级。选中卡片后，拖动左侧六点可移动卡片，拖动右下角调整尺寸。在「设置 → 画布」可开关分档缩放、设置每档像素和卡片单边上限。移动卡片保持视图不变，点右下角总览可缩放至所有卡片，再点一次进入只读缩略图。按 F 直接预览，按 Esc 返回。右键空白处可全选。创建 Board 后可直接输入名称，点箭头进入子画布，点左上角返回。拖动卡片放到 Board 上可移入，右键选「移到上一级」可取出，关联卡片需一并移动。缩小画布至所有卡片都能看全时停止，仍可选中并编辑卡片。长按卡片或右键可添加备注。选中卡片后将右上角圆点拖到另一张卡片即可连线。单选时才显示圆点。双击线条或文字框可写说明，按回车或点别处保存，按 Esc 取消。右键或长按关系线可调整类型和样式。连接目标与清单或进度条时，普通关系线只作标注，关联关系线会计入目标进度。点备注摘要在卡片旁阅读或编辑。保存或点外部保留输入，取消则放弃修改。点图片按钮导入，也可拖放或粘贴。在「设置 → 画布 → 图片加载」中，可开启图像占位或一键载入当前画布的所有图片。')}</p><p><b>${uiText('自由批注')}</b><br>${uiText('可用画笔、荧光笔、文字或形状。在卡片上起笔的批注会贴合卡面并跟随转动，仍可单独拖动。显示背面时，批注只在落笔的那一面显示。长按或右击批注，取消跟随后可以重新跟随原卡片，也可选择跟随另一张卡片。橡皮擦可移除单条批注。')}</p><p><b>${uiText('目标与条件')}</b><br>${uiText('目标进度由必要条件计算。右键或长按目标卡片，可添加数值条件或必要条件。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。从目标中取出的进度条仍计入目标进度。独立进度条不重复显示在卡面，可在「编辑条件」中查看关联和修改权重。所有必要条件满足后才达成目标。')}</p><p><b>${uiText('3D 空间')}</b><br>${uiText('单指拖动空白处平移视图，双指可平移和缩放。拖动三维球可 360° 环绕，点击坐标轴对齐视线。鼠标右键拖动或按住 Alt 键左拖也可环绕。点击球下方的播放键自动环绕，再点暂停。斜视拖动卡片可同时移动三个轴。选中独立卡片后，左右滑动底栏的「Z 轴」调整深度，向右增加，向左减小。分组内的卡片跟随分组深度。转到背后可查看卡片背面，选中背面再点一次即可转回正面。在「设置 → 外观」可调整动画速率。在「设置 → 画布」可开关卡片背面。2D 和 3D 缩放低于')} ${CARD_CONTENT_LABEL} ${uiText('时暂停加载卡片内容，放大到')} ${CARD_CONTENT_LABEL} ${uiText('后恢复。3D 低于此比例时，单指平移，长按后拖动框选。鼠标中键或按住空格拖动可平移，左键拖动框选。拖动三维球或按住鼠标右键拖动环绕。框选后可复制或删除，放大后可编辑内容。')}</p><p><b>${uiText('插入与收纳')}</b><br>${uiText('从插入菜单创建空白表格。选中后点击单元格即可输入，右键或长按单元格可删除对应行和列。长按或右键点 Board 可直接删除，确认后无法撤销。下一级 Board 会保留为独立画布。在「删除选项」里也可保留整个画布，或转为分组移回上一级。右键或长按收纳模块，可收纳卡片或导入图片。在收纳模块内可逐项展开，点取出按钮放回画布。')}</p><p><b>${uiText('布局与字体')}</b><br>${uiText('在「设置 → 实验性功能」中可切换全局性能模式和液态玻璃。全局性能模式默认开启。在「设置 → 布局 → 自定义界面」可移动组件、调整各按钮大小和排列方向，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。')}</p><p><b>${uiText('存储')}</b><br>${uiText('内容保存在本机，请定期导出备份。')}</p>`,null,uiText('知道了'))
+ showModal(uiText('操作指南'),`<p><b>${uiText('画布操作')}</b><br>${uiText('左键拖空白处框选，中键拖动整个视图，滚轮缩放画布。选中卡片后，在卡片内滚动可阅读内容，按住 Ctrl 再滚动仍可缩放画布。手机单指平移，长按空白处松开打开菜单，长按后拖动框选，双指平移和缩放。右键点击画布可一键整理，多选后右键点击所选卡片只整理所选内容。双击空白处添加无标题文本，可从卡片菜单转为待办或进度条。')}</p><p><b>${uiText('编辑卡片')}</b><br>${uiText('单击选中，再点文字输入。2D 中点选或拖动卡片即可置顶。3D 中右键或长按卡片可调层级。选中卡片后，拖动左侧六点可移动卡片，拖动右下角调整尺寸。在「设置 → 画布」可开关分档缩放、设置每档像素和卡片单边上限。移动卡片保持视图不变，点右下角总览可缩放至所有卡片，再点一次进入只读缩略图。按 F 直接预览，按 Esc 返回。右键空白处可全选。创建 Board 后可直接输入名称，点箭头进入子画布，点左上角返回。拖动卡片放到 Board 上可移入，右键选「移到上一级」可取出，关联卡片需一并移动。缩小画布至所有卡片都能看全时停止，仍可选中并编辑卡片。长按卡片或右键可添加备注。选中卡片后将右上角圆点拖到另一张卡片即可连线。单选时才显示圆点。双击线条或文字框可写说明，按回车或点别处保存，按 Esc 取消。右键或长按关系线可调整类型和样式。连接目标与清单或进度条时，普通关系线只作标注，关联关系线会计入目标进度。点备注摘要在卡片旁阅读或编辑。保存或点外部保留输入，取消则放弃修改。点图片按钮导入，也可拖放或粘贴。在「设置 → 画布 → 图片加载」中，可开启图像占位或一键载入当前画布的所有图片。')}</p><p><b>${uiText('自由批注')}</b><br>${uiText('可用画笔、荧光笔、文字或形状。在底部批注栏拖动滑杆调整粗细，点彩色圆圈选色。在支持压感的设备上，用手写笔画线时，画笔和荧光笔会随力度改变粗细。点「完成」前画的所有线条和形状都会组成一条批注，点任意一笔即可整体移动、复制或删除。再次进入「批注」可另画一组。第一笔落在卡片上时，整组会跟随该卡片。显示背面时，批注只在落笔的那一面显示。长按或右击批注，取消跟随后可以重新跟随原卡片，也可选择跟随另一张卡片。橡皮擦和撤销可以逐笔修改。')}</p><p><b>${uiText('目标与条件')}</b><br>${uiText('目标进度由必要条件计算。右键或长按目标卡片，可添加数值条件或必要条件。拖动条件或待办项的手柄排序，点取出按钮将条件放回画布。从目标中取出的进度条仍计入目标进度。独立进度条不重复显示在卡面，可在「编辑条件」中查看关联和修改权重。所有必要条件满足后才达成目标。')}</p><p><b>${uiText('3D 空间')}</b><br>${uiText('单指拖动空白处平移视图，双指可平移和缩放。拖动三维球可 360° 环绕，点击坐标轴对齐视线。鼠标右键拖动或按住 Alt 键左拖也可环绕。点击球下方的播放键自动环绕，再点暂停。斜视拖动卡片可同时移动三个轴。选中独立卡片后，左右滑动底栏的「Z 轴」调整深度，向右增加，向左减小。分组内的卡片跟随分组深度。转到背后可查看卡片背面，选中背面再点一次即可转回正面。在「设置 → 外观」可调整动画速率。在「设置 → 画布」可开关卡片背面。2D 和 3D 缩放低于')} ${CARD_CONTENT_LABEL} ${uiText('时暂停加载卡片内容，放大到')} ${CARD_CONTENT_LABEL} ${uiText('后恢复。3D 低于此比例时，单指平移，长按后拖动框选。鼠标中键或按住空格拖动可平移，左键拖动框选。拖动三维球或按住鼠标右键拖动环绕。框选后可复制或删除，放大后可编辑内容。')}</p><p><b>${uiText('插入与收纳')}</b><br>${uiText('从插入菜单创建空白表格。选中后点击单元格即可输入，右键或长按单元格可删除对应行和列。长按或右键点 Board 可直接删除，确认后无法撤销。下一级 Board 会保留为独立画布。在「删除选项」里也可保留整个画布，或转为分组移回上一级。右键或长按收纳模块，可收纳卡片或导入图片。在收纳模块内可逐项展开，点取出按钮放回画布。')}</p><p><b>${uiText('布局与字体')}</b><br>${uiText('在「设置 → 实验性功能」中可切换全局性能模式和液态玻璃。全局性能模式默认开启。在「设置 → 布局 → 自定义界面」可移动组件、调整各按钮大小和排列方向，横屏、竖屏分别保存。「字体」可导入本地字体和更改默认字色，长按或右键打开「样式与层级」，可调整单张卡片。触屏任务栏默认点两次执行，可在「布局」中关闭防误触。')}</p><p><b>${uiText('存储')}</b><br>${uiText('内容保存在本机，请定期导出备份。')}</p>`,null,uiText('知道了'))
 }
 
 function doAction(act,el,loc){
@@ -879,7 +881,7 @@ function startContact(e){
  if(gesture.wire)gesture.previousWire=previousWire
  if(type==='box')e.preventDefault()
  if(type==='resize'){initResize(gesture);e.preventDefault();return}
- if(type==='draw'){beginStroke(gesture);e.preventDefault();return}
+ if(type==='draw'){inkSample(p,e);beginStroke(gesture);e.preventDefault();return}
  if(!mouse&&!node&&mode==='select'){
    const g=gesture
    holdTimer=setTimeout(()=>{if(g===gesture&&!g.moved&&pointers.size===1){g.type='box';g.boxHold=true;noMenuBefore=Date.now()+650;if(!g.wire)toast(preview?uiText('拖动框选卡片'):uiText('松开打开菜单，拖动框选卡片'))}},460)
@@ -915,7 +917,7 @@ function moveContact(e){
  if(!g||!pointers.has(e.pointerId))return
  const v=b.view
  // Keep input sampling free of layout reads once the stage is measured.
- const rect=(g.type==='pan'||g.type==='rotate'||g.type==='pinch'||g.type==='move')?
+ const rect=(g.type==='pan'||g.type==='rotate'||g.type==='pinch'||g.type==='move'||g.type==='draw')?
     (g.flatRect??=stage.getBoundingClientRect()):null
  const p=rect?{x:e.clientX-rect.left,y:e.clientY-rect.top}:g.type==='box'?boxPoint(g,e):localPoint(e)
  pointers.set(e.pointerId,p)
@@ -933,7 +935,11 @@ function moveContact(e){
    requestLayout();return
  }
  if(g.id!==e.pointerId)return
- if(!g.moved&&distance(p,g.start)<(g.type==='draw'||g.type==='resize'?1:e.pointerType==='touch'?6:3))return
+ if(!g.moved&&distance(p,g.start)<(g.type==='draw'||g.type==='resize'?1:e.pointerType==='touch'?6:3)){
+   // A tip can press harder without travelling a pixel. Keep this a tap.
+   if(g.type==='draw'&&e.pointerType==='pen'&&(g.brush==='pen'||g.brush==='marker'))extendStroke(g,inkSample(p,e))
+   return
+ }
  if(g.type==='port'){g.moved=true;updatePort(g,p);return}
  if(!g.moved){
    if(g.horizontal&&Math.abs(p.x-g.start.x)>Math.abs(p.y-g.start.y))g.type='scrollTable'
@@ -961,7 +967,7 @@ function moveContact(e){
    v.pitch=wrap(g.view.pitch-(p.y-g.start.y)*Math.PI*1.5/Math.max(280,rect.height))
    requestLayout()
  }
- if(g.type==='draw')extendStroke(g,p)
+ if(g.type==='draw')extendStroke(g,inkSample(p,e))
  if(g.type==='resize')growCard(g,p)
  if(g.type==='box')queueBox(g,p)
 }
@@ -1005,7 +1011,7 @@ function endPointer(e){
    if(g.moved)save()
    return
  }
- if(g.type==='draw'){finishStroke(g,p);return}
+ if(g.type==='draw'){finishStroke(g,inkSample(p,e));return}
  if(g.type==='resize'){endResize(g);return}
  if(g.aux){
    if(!g.moved&&e.button===2){if(n)cardMenu(n,e.clientX,e.clientY);else if(g.wire)openLine(g.wire,e);else boardMenu(e.clientX,e.clientY)}

@@ -67,7 +67,7 @@ function attachControls(){
      if(trigger?.dataset.a==='cardMenu'&&trigger.dataset.id===menuCard&&menu.classList.contains('cardPopup')){
        clickedMenu='cardMenu';return
      }
-     if(trigger?.dataset.a==='insert'&&menuCard==='insert'){clickedMenu='insert';return}
+     if(trigger?.dataset.a===menuCard&&['insert','inkPalette','shapes'].includes(menuCard)){clickedMenu=menuCard;return}
      // The first tap outside dismisses the popup without starting text entry.
      if(e.button===0&&e.target.closest('.card')?.dataset.id===menuCard)skipInlineTap=menuCard
      dismissContext()

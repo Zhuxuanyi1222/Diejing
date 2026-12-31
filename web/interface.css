@@ -349,6 +349,38 @@ body.detailSheet #drawer .addrow{min-height:36px;margin-top:6px;border-radius:14
 #modebar .shapePick{position:relative}
 #modebar .shapePick::after{content:"";position:absolute;right:4px;bottom:4px;border-style:solid;border-width:0 0 4px 4px;border-color:transparent transparent currentColor transparent}
 #area #modebar.brushBar .brushPick{min-width:0}
+/* Only annotation mode docks at the bottom. Saved positions still use .relocated. */
+#area #modebar.brushBar{width:max-content}
+#area #modebar.brushBar:not(.relocated){top:auto;bottom:var(--bottom);left:50%;transform:translateX(-50%)}
+#area #modebar.brushBar .brushSettings{display:flex;align-items:center;gap:10px;min-width:0}
+#area #modebar.brushBar [data-a=inkPalette]{flex:none;display:inline-flex;justify-content:center;align-items:center;padding:0;width:38px;height:38px}
+#modebar [data-a=inkPalette]::before{
+ content:"";box-sizing:border-box;flex:none;width:27px;height:27px;border-radius:50%;
+ background:linear-gradient(var(--pigment),var(--pigment)) content-box,conic-gradient(#e53a60,#ffb441,#79cc57,#16b9c9,#466fde,#a348da,#e53a60);
+ padding:4px;box-shadow:inset 0 0 0 1px #0001
+}
+#area #modebar #inkSize{flex:1 1 auto;width:132px;min-width:72px;margin:0;padding:0;height:38px;touch-action:none;cursor:ew-resize;accent-color:var(--action)}
+#area #modebar .brushSettings output{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:38px;text-align:center}
+#area #modebar.brushBar[data-axis=column] .brushSettings{flex-direction:column;gap:2px}
+#area #modebar[data-axis=column] #inkSize{width:88px}
+#menu.inkPicker{width:min(292px,calc(100vw - 20px));padding:10px;border-radius:20px;max-height:calc(100dvh - 16px)}
+#menu.inkPicker .brushSwatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+#menu.inkPicker .brushSwatches button{justify-content:center;align-items:center;height:40px;padding:0;border-radius:14px}
+#menu.inkPicker .brushSwatches button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--pigment);box-shadow:inset 0 0 0 1px #80808055}
+#menu.inkPicker .brushSwatches [aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
+#menu.inkPicker .brushCustom{display:flex;align-items:center;gap:6px;padding-top:9px;margin-top:6px;border-top:1px solid var(--line)}
+#menu.inkPicker .brushCustom input{height:36px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:11px}
+#menu.inkPicker #inkCustom{flex:none;width:38px;padding:2px;cursor:pointer}
+#menu.inkPicker #inkHex{width:92px;min-width:76px;text-align:center;padding:0 3px;font:15px monospace}
+#menu.inkPicker .brushCustom button{flex:1;justify-content:center;min-height:36px;padding:4px;border-radius:12px;font-size:13px}
+#menu.inkPicker .brushCustom [aria-pressed=true]{background:var(--blueTint);color:var(--action)}
+@media(max-width:660px){
+ #area #modebar.brushBar:not([data-axis=column]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px;max-width:calc(100% - 12px);border-radius:22px}
+ #area #modebar.brushBar:not([data-axis=column]) .brushPick{grid-column:1;grid-row:1;overflow:auto;scrollbar-width:none}
+ #area #modebar.brushBar:not([data-axis=column]) .brushPick button{flex:none}
+ #area #modebar.brushBar:not([data-axis=column])>.primary{grid-column:2;grid-row:1}
+ #area #modebar.brushBar:not([data-axis=column]) .brushSettings{grid-column:1/-1;grid-row:2;padding-inline:4px 8px}
+}
 @media(max-width:384px){
  #area #modebar.brushBar{padding:4px;gap:2px}
  #area #modebar.brushBar .brushPick{gap:1px}

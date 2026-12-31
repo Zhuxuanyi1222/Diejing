@@ -49,6 +49,7 @@ function applyPrefs(){
    loadPhotosOnStartup:p.loadPhotosOnStartup!==false,imagePlaceholders:p.imagePlaceholders===true,capacityV2:true,cardCapacity:capValue(!p.capacityV2&&p.cardCapacity===200?150:p.cardCapacity),
    cardGlass:p.glassOptIn===true&&p.cardGlass===true,glass3D:p.glassOptIn===true&&p.glass3D===true,
    performanceGlobal:p.performanceGlobal!==false,performance2D:p.performanceGlobal!==false,performance3D:p.performanceGlobal!==false,
+   inkColor:typeof p.inkColor==='string'?safeColor(p.inkColor).toLowerCase():'',
    motionRate:Math.round(val(p.motionRate,.5,3,1.5)*4)/4,weight:val(p.weight,1,16,3),speed:val(p.speed,4,36,16)}
  thick=prefs().weight
  const d=document.documentElement.dataset
@@ -121,7 +122,11 @@ function setPref(k,x,live=false){
  if(uiOnly){
    if(k==='motion')document.documentElement.dataset.motion=p.motion
    if(k==='labels'){document.documentElement.dataset.labels=p.labels;updateLayout()}
-   if(k==='weight')thick=p.weight=val(p.weight,1,16,3)
+   if(k==='weight'){
+     thick=p.weight=val(p.weight,1,16,3)
+     const slider=$('#inkSize')
+     if(slider){slider.value=thick;slider.nextElementSibling.textContent=thick+' px'}
+   }
    if(k==='speed')p.speed=val(p.speed,4,36,16)
  }else applyPrefs()
  if(k==='autoFile'){
@@ -129,7 +134,10 @@ function setPref(k,x,live=false){
    else{cancelArchive(b.id);fileNote('')}
  }
  if(k==='imageNames'||k==='cardLimit')renderCards()
- if(live)$('#pref-'+k).textContent=x+(k==='speed'?'°/s':' px')
+ if(live){
+   const label=$('#pref-'+k)
+   if(label)label.textContent=x+(k==='speed'?'°/s':' px')
+ }
  else{
    renderPanel(true);toolsState()
    if(panel==='preferences'&&prefs().motion){
@@ -170,7 +178,7 @@ function paintPrefs(){
  <div class="settingsGrid">${command('exportOne','export',uiText('导出当前画布')) }${command('restoreAuto','undo',uiText('从存档恢复'))}</div>
  <h3>${uiText('文件与数据')}</h3><div class="settingsGrid">${command('image','image',uiText('导入图片'))}${command('file','file',uiText('添加文件'))}${command('import','import',uiText('导入备份'))}${command('export','export',uiText('导出全部画布'))}${command('storage','saved',uiText('存储状态'))}${command('help','note',uiText('操作指南'))}</div></section>
  ${labSettings(p,toggle)}
- </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}${uiText('重置所有设置')}</button><span class="tiny">1.1.0</span>${action('close','check',uiText('完成'),'primary')}</div>`
+ </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}${uiText('重置所有设置')}</button><span class="tiny">1.1.2</span>${action('close','check',uiText('完成'),'primary')}</div>`
  for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==settingPage
 }
 let shapeBrushes
@@ -184,19 +192,64 @@ bindLanguage(()=>{shapeBrushes=[
  ['doubleArrow',uiText('双向箭头')]
 ]})
 const isShapeBrush=k=>shapeBrushes.some(([key])=>key===k)
+function brushMenu(button,html,key,cls){
+ menuAt(button,html);menuCard=key;menu.classList.add(cls)
+ const r=button.getBoundingClientRect()
+ const bar=$('#modebar').getBoundingClientRect(),h=menu.offsetHeight,w=menu.offsetWidth
+ const above=bar.top-h-8,below=bar.bottom+8
+ menu.style.top=clamp(above>=8||bar.top>innerHeight-bar.bottom?above:below,8,Math.max(8,innerHeight-h-8))+'px'
+ menu.style.left=clamp(r.left+(r.width-w)/2,8,Math.max(8,innerWidth-w-8))+'px'
+}
 function showShapes(button){
  const rows=shapeBrushes.map(([k,title])=>item('drawKind','ink'+k,title,`data-kind="${k}" aria-pressed="${brush===k}"`)).join('')
- menuAt(button,rows);menuCard='shapes';menu.classList.add('shapeList')
- const r=button.getBoundingClientRect()
- menu.style.top=clamp(r.bottom+menu.offsetHeight+16<innerHeight?r.bottom+8:r.top-menu.offsetHeight-8,8,Math.max(8,innerHeight-menu.offsetHeight-8))+'px'
- menu.style.left=clamp(r.left+(r.width-menu.offsetWidth)/2,8,innerWidth-menu.offsetWidth-8)+'px'
+ brushMenu(button,rows,'shapes','shapeList')
+}
+const brushColors=[
+ '#191b1f','#596273','#9ca3af','#ffffff','#905738','#d8a77b',
+ '#dc263d','#f66d24','#f5b522','#68b32f','#0a9a76','#009bb3',
+ '#0065e1','#4148bd','#8b45d3','#d43fa6','#f15383','#93314b',
+ '#ff9e93','#ffd399','#fff264','#a5efab','#81dbff','#cfbaff'
+]
+function showInkPalette(button){
+ const current=prefs().inkColor,value=current||inkTone('',themeInk())
+ const swatches=brushColors.map(c=>`<button data-a="inkPick" data-color="${c}" title="${c}" aria-label="${c}" aria-pressed="${c===current}" style="--pigment:${c}"></button>`).join('')
+ brushMenu(button,`<div class="brushSwatches">${swatches}</div>
+   <div class="brushCustom">
+     <input id="inkCustom" type="color" aria-label="${uiText('笔迹颜色')}" value="${value}">
+     <input id="inkHex" data-hex="ink" aria-label="${uiText('色值')}" maxlength="7" spellcheck="false" autocomplete="off" value="${value}">
+     <button data-a="inkPick" data-color="" aria-pressed="${!current}">${uiText('跟随主题')}</button>
+   </div>`,'inkPalette','inkPicker')
+ // Share the style menu's keyboard navigation and native colour picker focus handling.
+ menu.classList.add('styleMenu')
+}
+function setInkColor(color){
+ if(color!==''&&!safeColor(color))return
+ const value=color.toLowerCase()
+ if(prefs().inkColor===value)return
+ prefs().inkColor=value
+ const dot=$('#modebar [data-a=inkPalette]')
+ if(dot)dot.style.setProperty('--pigment',inkTone(value,'var(--ink)'))
+ if(menu.classList.contains('inkPicker')){
+   for(const button of menu.querySelectorAll('[data-a=inkPick]'))button.setAttribute('aria-pressed',String(button.dataset.color===value))
+   const tone=value||inkTone('',themeInk())
+   for(const input of [$('#inkCustom'),$('#inkHex')]){
+     if(input!==document.activeElement)input.value=tone
+   }
+ }
+ deferSave()
 }
 function brushControls(){
  const shape=shapeBrushes.find(([k])=>k===brush)
+ const color=uiText('笔迹颜色'),weight=uiText('笔触粗细')
  const draw=(k,i,t)=>btn('drawKind',i,t,'iconbtn '+(brush===k?'active':''),`data-kind="${k}" aria-pressed="${brush===k}"`)
  return '<div class="brushPick">'+draw('pen','pen',uiText('画笔'))+draw('marker','marker',uiText('荧光笔'))+
    btn('shapes','ink'+(shape?.[0]||'arrow'),uiText('形状')+(shape?' · '+shape[1]:''),'iconbtn shapePick '+(shape?'active':''),`aria-haspopup="true" aria-pressed="${!!shape}"`)+
-   draw('text','text',uiText('文字批注'))+draw('erase','eraser',uiText('橡皮擦'))+split+btn('undo','undo',uiText('撤销批注'))+btn('redo','redo',uiText('重做批注'))+'</div>'
+   draw('text','text',uiText('文字批注'))+draw('erase','eraser',uiText('橡皮擦'))+split+btn('undo','undo',uiText('撤销批注'))+btn('redo','redo',uiText('重做批注'))+'</div>'+
+   `<div class="brushSettings">
+     <button class="iconbtn" data-a="inkPalette" aria-label="${color}" title="${color}" aria-haspopup="true" style="--pigment:${inkTone(prefs().inkColor,'var(--ink)')}"></button>
+     <input id="inkSize" type="range" min="1" max="16" step="1" value="${thick}" data-pref="weight" aria-label="${weight}" title="${weight}">
+     <output for="inkSize">${thick} px</output>
+   </div>`
 }
 // The preview and the saved vector stroke share exactly the same samples.
 function shapePoints(kind,a,b,line){
@@ -219,6 +272,62 @@ function shapePoints(kind,a,b,line){
 }
 // Bound strokes use the same local coordinate system as the host face.
 // Independent strokes remain on parallel world XY sheets, even when cards face the viewer.
+// Keep the session transient: loading a saved board must never extend an
+// earlier drawing. The stable card ID also survives undo/redo inside a session.
+let inkSession=null
+function inkStrokes(n){return n.inkParts?.length?[n,...n.inkParts]:[n]}
+function inkPadding(line,pressures){return Math.max(7,(pressures?inkRadius(line,1):line/2)+4)}
+function inkPart(stroke,paths,line){
+ const part={kind:stroke.kind,paths,line}
+ if(stroke.pressures)part.pressures=stroke.pressures
+ if(stroke.textColor)part.textColor=stroke.textColor
+ return part
+}
+// Origin of the local SVG coordinate system in the plane of the drawing.
+// Expanding the viewBox instead of shifting every original sample keeps the
+// previous stroke geometry immutable and shared with undo history.
+function inkOrigin(n){
+ const sx=n.w/(n.pathW||n.w),sy=n.h/(n.pathH||n.h)
+ return {x:n.x-n.w/2-(n.pathX||0)*sx,y:n.y-n.h/2-(n.pathY||0)*sy,sx,sy}
+}
+function frameInk(n,origin,left,top,right,bottom){
+ n.pathX=left;n.pathY=top
+ n.pathW=right-left;n.pathH=bottom-top
+ n.w=n.pathW*origin.sx;n.h=n.pathH*origin.sy
+ n.x=bound(origin.x+left*origin.sx+n.w/2)
+ n.y=bound(origin.y+top*origin.sy+n.h/2)
+}
+function appendInk(n,stroke){
+ const origin=inkOrigin(n),{sx,sy}=origin
+ const x=(stroke.x-stroke.w/2-origin.x)/sx,y=(stroke.y-stroke.h/2-origin.y)/sy
+ const pts=stroke.paths.map(([u,v])=>[x+u/sx,y+v/sy])
+ const part=inkPart(stroke,pts,stroke.line/Math.min(sx,sy))
+ n.inkParts=[...(n.inkParts||[]),part]
+ const left=n.pathX||0,top=n.pathY||0
+ frameInk(n,origin,Math.min(x,left),Math.min(y,top),
+   Math.max(left+n.pathW,x+stroke.w/sx),Math.max(top+n.pathH,y+stroke.h/sy))
+ adjustInk(n)
+}
+// Used after erasing one stroke, or projecting the drawing onto another face.
+// Retain the first stroke in the legacy fields for single-stroke compatibility.
+function rebuildInk(n,strokes,origin){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
+ for(const stroke of strokes){
+   const pad=inkPadding(stroke.line,stroke.pressures)
+   for(const [x,y] of stroke.paths){
+     x0=Math.min(x0,x-pad);x1=Math.max(x1,x+pad)
+     y0=Math.min(y0,y-pad);y1=Math.max(y1,y+pad)
+   }
+ }
+ if(!Number.isFinite(x0+y0+x1+y1))return
+ for(const k of ['kind','paths','line','pressures','textColor']){
+   if(strokes[0][k]===undefined)delete n[k]
+   else n[k]=strokes[0][k]
+ }
+ if(strokes.length>1)n.inkParts=strokes.slice(1)
+ else delete n.inkParts
+ frameInk(n,origin,x0,y0,x1,y1)
+}
 const freeInk=n=>n.type==='pen'&&!n.inkOwner
 function hostPlane(host,cam=cameraNow){
  const p=positions.get(host.id)
@@ -250,7 +359,7 @@ function finishInkOnFace(g,host,text){
  const local=g.points.map(p=>plane.local(p))
  const anchor=plane.screen(local[0].x,local[0].y)
  const width=(text?thick+15:g.size)/Math.max(VIEW_EPS,anchor.s)
- const n=inkCard(g.brush,local.map(p=>[p.x,p.y]),width)
+ const n=inkCard(g.brush,local.map(p=>[p.x,p.y]),width,'',g.pressures)
  putOnHost(n,host)
  return n
 }
@@ -272,13 +381,16 @@ function transferInk(n,host){
    n.x=center.x;n.y=center.y
  }else{
    const sx=sourcePlane.w/(n.pathW||n.w),sy=sourcePlane.h/(n.pathH||n.h)
-   const points=n.paths.map(([x,y])=>{
-     const screen=sourcePlane.screen(x*sx,y*sy)
-     const local=dest.local(screen)
-     return [local.x,local.y]
+   const widthScale=Math.min(sx,sy)*old.s/Math.max(VIEW_EPS,scale)
+   const strokes=inkStrokes(n).map(stroke=>{
+     const points=stroke.paths.map(([x,y])=>{
+       const screen=sourcePlane.screen((x-(n.pathX||0))*sx,(y-(n.pathY||0))*sy)
+       const local=dest.local(screen)
+       return [local.x,local.y]
+     })
+     return inkPart(stroke,points,stroke.line*widthScale)
    })
-   const mark=inkCard(n.kind,points,n.line*Math.min(sx,sy)*old.s/Math.max(VIEW_EPS,scale))
-   for(const key of ['x','y','paths','pathW','pathH','w','h','line'])n[key]=mark[key]
+   rebuildInk(n,strokes,{x:0,y:0,sx:1,sy:1})
    delete n.manualSize
  }
  if(host)putOnHost(n,host)
@@ -340,21 +452,116 @@ function hitCard(p,except='',allowPen=false){
  return null
 }
 
+// The normal size is the width at half pressure, the fallback value on
+// non-pressure hardware. Keep pressure independent of zoom and reprojection.
+function inkRadius(size,pressure){return size*(.1+.8*pressure)}
+function inkTone(color,fallback){
+ const p=prefs()
+ return p.contrast?fallback:safeColor(color)||safeColor(p.textColor)||fallback
+}
+const inkCoord=x=>Math.round(x*1000)/1000
+function inkDisk(x,y,r){
+ const a=inkCoord(x-r),b=inkCoord(x+r),v=inkCoord(y),size=inkCoord(r)
+ return `M${a} ${v}A${size} ${size} 0 1 1 ${b} ${v}A${size} ${size} 0 1 1 ${a} ${v}Z`
+}
+// Join the two pressure discs along their common external tangents. All
+// segments wind clockwise, so a single nonzero fill keeps marker crossings
+// translucent without dark joins or holes when the pen reverses.
+function inkSegment(x,y,r,u,v,s){
+ const dx=u-x,dy=v-y,d=Math.hypot(dx,dy)
+ if(d<=Math.abs(r-s))return r>=s?inkDisk(x,y,r):inkDisk(u,v,s)
+ const k=(r-s)/d,t=Math.sqrt(Math.max(0,1-k*k))
+ const ax=(dx*k+dy*t)/d,ay=(dy*k-dx*t)/d
+ const bx=(dx*k-dy*t)/d,by=(dy*k+dx*t)/d
+ const X=inkCoord(x+r*ax),Y=inkCoord(y+r*ay),R=inkCoord(r),S=inkCoord(s)
+ return `M${X} ${Y}L${inkCoord(u+s*ax)} ${inkCoord(v+s*ay)}A${S} ${S} 0 ${s>r?1:0} 1 ${inkCoord(u+s*bx)} ${inkCoord(v+s*by)}L${inkCoord(x+r*bx)} ${inkCoord(y+r*by)}A${R} ${R} 0 ${r>s?1:0} 1 ${X} ${Y}Z`
+}
+function pressurePath(n,step=1){
+ const path=n.paths,last=path.length-1,r=i=>inkRadius(n.line,n.pressures[i])
+ if(last===0)return inkDisk(path[0][0],path[0][1],r(0))
+ let out=''
+ for(let i=0;i<last;i+=step){
+   const j=Math.min(i+step,last),a=path[i],b=path[j]
+   out+=inkSegment(a[0],a[1],r(i),b[0],b[1],r(j))
+ }
+ return out
+}
+// Motion and overview previews reuse a bounded-resolution vector for the
+// whole stroke. Only the affine transform changes as the camera moves.
+const motionPens=new WeakMap()
+// Geometry belongs to a stroke, not to its position in the annotation.
+// Appending a stroke or removing a neighbour can reuse both rendered forms.
+function strokeGeometry(n){
+ let cached=motionPens.get(n.paths)
+ if(!cached||cached.pressures!==n.pressures||cached.size!==n.line||cached.kind!==n.kind||cached.length!==n.paths.length){
+   cached={pressures:n.pressures,size:n.line,kind:n.kind,length:n.paths.length}
+   motionPens.set(n.paths,cached)
+ }
+ return cached
+}
+function paintPressurePreview(ctx,n,corners,tone,normalAlpha=1){
+ const a=corners[0],x=corners[1],y=corners[3],w=n.pathW||n.w,h=n.pathH||n.h
+ const ux=(x.x-a.x)/w,uy=(x.y-a.y)/w,vx=(y.x-a.x)/h,vy=(y.y-a.y)/h
+ const left=n.pathX||0,top=n.pathY||0
+ const minLine=.7/Math.max(VIEW_EPS,Math.hypot(ux,uy),Math.hypot(vx,vy))
+ ctx.save()
+ ctx.transform(ux,uy,vx,vy,a.x-left*ux-top*vx,a.y-left*uy-top*vy)
+ ctx.lineJoin=ctx.lineCap='round'
+ for(const part of inkStrokes(n)){
+   if(!part.paths?.length)continue
+   const cached=strokeGeometry(part),color=inkTone(part.textColor,tone)
+   ctx.globalAlpha=part.kind==='marker'?.32:normalAlpha
+   if(!cached.path){
+     const step=Math.max(1,Math.ceil(part.paths.length/160))
+     if(part.pressures&&typeof Path2D!=='undefined'){
+       cached.path=new Path2D(pressurePath(part,step))
+     }else{
+       const path=typeof Path2D==='undefined'?ctx:(cached.path=new Path2D())
+       if(path===ctx)ctx.beginPath()
+       const pts=part.paths,last=pts.length-1
+       path.moveTo(pts[0][0],pts[0][1])
+       for(let i=step;i<last;i+=step)path.lineTo(pts[i][0],pts[i][1])
+       path.lineTo(pts[last][0],pts[last][1])
+     }
+   }
+   if(part.pressures&&cached.path){
+     ctx.fillStyle=color;ctx.fill(cached.path)
+   }else{
+     ctx.strokeStyle=color;ctx.lineWidth=Math.max(minLine,part.line)
+     if(cached.path)ctx.stroke(cached.path);else ctx.stroke()
+   }
+ }
+ ctx.restore()
+ return true
+}
+function strokeGroup(part,index){
+ if(!part.paths?.length)return ''
+ const cached=strokeGeometry(part)
+ if(!cached.svg){
+   const pts=part.paths.map(p=>p.join(',')).join(' '),opacity=part.kind==='marker'?.32:1
+   const ink=part.pressures?`<path d="${pressurePath(part)}" fill="currentColor" fill-opacity="${opacity}" pointer-events="fill"/>`:
+     `<polyline points="${pts}" stroke="currentColor" stroke-width="${part.line}" stroke-opacity="${opacity}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`
+   cached.svg=`<polyline points="${pts}" fill="none" stroke="transparent" stroke-width="${part.pressures?16:Math.max(part.line+10,16)}" stroke-linecap="round" stroke-linejoin="round"/>${ink}`
+ }
+ // The card style only controls its first stroke. Later strokes with no
+ // explicit colour follow the global default, even after a theme change.
+ const color=index?` style="color:var(--inkContrast,${safeColor(part.textColor)||'var(--inkDefault,var(--body))'})"`:''
+ return `<g data-ink-index="${index}"${color}>${cached.svg}</g>`
+}
 function penBody(n){
  if(n.kind==='text')return `<div class="textInk" style="font-size:${clamp(n.line,10,150)}px"><i title="${uiText('移动批注')}">${ic('dragInk',16)}</i>${writable('text',n.text,uiText('输入批注'))}</div>`+grip
- const pts=n.paths.map(p=>p.join(',')).join(' ')
- return `<svg class="freeInk" width="100%" height="100%" viewBox="0 0 ${n.pathW||n.w} ${n.pathH||n.h}" preserveAspectRatio="none">
- <polyline points="${pts}" fill="none" stroke="transparent" stroke-width="${Math.max(n.line+10,16)}" stroke-linecap="round" stroke-linejoin="round"/>
- <polyline points="${pts}" stroke="currentColor" stroke-width="${n.line}" stroke-opacity="${n.kind==='marker'?.32:1}" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg><i class="moveInk">${ic('dragInk',14)}</i>`+grip
+ return `<svg class="freeInk" width="100%" height="100%" viewBox="${n.pathX||0} ${n.pathY||0} ${n.pathW||n.w} ${n.pathH||n.h}" preserveAspectRatio="none">
+ ${inkStrokes(n).map(strokeGroup).join('')}</svg><i class="moveInk">${ic('dragInk',14)}</i>`+grip
 }
-function inkCard(kind,pts,line,text=''){
+function inkCard(kind,pts,line,text='',pressures){
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
  for(const [x,y] of pts){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
- const pad=Math.max(7,line/2+4),isText=kind==='text'
+ const pad=inkPadding(line,pressures),isText=kind==='text'
  const w=isText?Math.max(150,Math.min(340,text.length*line+50)):x1-x0+pad*2,h=isText?line*1.45+14:y1-y0+pad*2
  const n=make('pen',isText?x0+w/2-25:(x0+x1)/2,isText?y0+h/2-line:(y0+y1)/2)
  const paths=pts.map(([x,y])=>[x-x0+pad,y-y0+pad])
  if(paths.length===1)paths.push([paths[0][0]+.015,paths[0][1]+.015])
+ if(pressures)n.pressures=pressures.length===1?[pressures[0],pressures[0]]:pressures
  return Object.assign(n,{paths,line,kind,w,h,text,pathW:w,pathH:h,autoText:isText})
 }
 function migrateMarks(){
@@ -367,6 +574,7 @@ function migrateMarks(){
    if(!m.pts?.length)continue
    const pts=m.pts.map(([x,y])=>host&&el?[host.x-el.offsetWidth/2+x*(host.type==='image'?el.offsetWidth:1),host.y-el.offsetHeight/2+y*(host.type==='image'?el.offsetHeight:1)]:[x,y])
    const n=inkCard(m.kind,pts,m.size,m.text||'')
+   if(safeColor(m.color))n.textColor=m.color
    if(host){const layer=rootLayer(host);n.z=layer.z;n.shift=layer.shift||0}
    else n.shift=clamp((m.pts[0][2]||0)/(b.view.gap||165),-50,50)
    if(host&&host.type!=='pen')attachInk(n,host)
@@ -392,18 +600,89 @@ function eraseAt(g,p){
  const rect=stage.getBoundingClientRect()
  const hit=document.elementsFromPoint(rect.left+p.x,rect.top+p.y).find(el=>el.closest('.card.pen'))
  if(!hit)return
- const id=hit.closest('.card.pen').dataset.id
+ const id=hit.closest('.card.pen').dataset.id,n=here(id)
+ if(!n)return
+ const strokes=inkStrokes(n)
+ const index=strokes.length===1?0:Number(hit.closest('[data-ink-index]')?.dataset.inkIndex)
+ if(!Number.isInteger(index)||index<0||index>=strokes.length)return
  if(!g.erased){remember();g.erased=true}
- b.items=b.items.filter(n=>n.id!==id);b.edges=b.edges.filter(e=>e.a!==id&&e.b!==id);renderCards();save()
+ if(strokes.length>1){
+   rebuildInk(n,strokes.filter((_,i)=>i!==index),inkOrigin(n))
+   adjustInk(n)
+ }else{
+   b.items=b.items.filter(item=>item.id!==id)
+   b.edges=b.edges.filter(e=>e.a!==id&&e.b!==id)
+ }
+ renderCards();save()
+}
+// A stylus may start with an unsupported/default sample, then report a
+// varying force. Keep the existing constant-width path until it actually
+// varies. Zero on lift or a dropped sample must not pinch off the endpoint.
+function strokeForce(p){
+ return Number.isFinite(p.pressure)&&p.pressure>0?Math.min(1,p.pressure):null
+}
+function addInkSample(g,p,finish=false){
+ const count=g.points.length,old=g.points[count-1],d=distance(old,p)
+ const force=strokeForce(p)
+ if(d<(finish ? .5 : 1)){
+   // A stationary press can still leave a pressure-sensitive dot.
+   if(count!==1||force==null||force<=(g.pressures?.[0]??strokeForce(old)??0))return false
+   g.pressures=[force];return true
+ }
+ if(!g.pressures&&force!=null&&force!==.5)g.pressures=new Array(count).fill(.5)
+ if(g.pressures){
+   const prev=g.pressures[count-1]
+   // Dampen low-speed sensor jitter without lagging behind faster strokes.
+   const weight=1-.62*Math.exp(-d/5)
+   g.pressures.push(Math.round(1024*(prev+((force??prev)-prev)*weight))/1024)
+ }
+ g.points.push(p)
+ return true
+}
+function previewPressure(g,svg){
+ if(!g.liveInk){
+   svg.innerHTML=`<g fill="${g.tone}" opacity="${g.brush==='marker'?.32:1}"></g>`
+   g.liveInk={group:svg.firstElementChild,i:0,d:''}
+ }
+ // Only reparse the current short tail, including coalesced pointer input.
+ // Keep opacity on the single parent group to avoid overlapping marker seams.
+ const live=g.liveInk,r=i=>inkRadius(g.size,g.pressures[i])
+ if(!live.path){
+   live.path=document.createElementNS(svg.namespaceURI,'path')
+   live.group.append(live.path)
+ }
+ if(g.points.length===1){
+   live.path.setAttribute('d',inkDisk(g.start.x,g.start.y,r(0)));return
+ }
+ while(live.i<g.points.length-1){
+   const i=live.i++,a=g.points[i],b=g.points[i+1]
+   if(i&&i%24===0){
+     live.path.setAttribute('d',live.d)
+     live.path=document.createElementNS(svg.namespaceURI,'path')
+     live.group.append(live.path);live.d=''
+   }
+   live.d+=inkSegment(a.x,a.y,r(i),b.x,b.y,r(i+1))
+ }
+ live.path.setAttribute('d',live.d)
 }
 function beginStroke(g){
  g.brush=brush
  if(brush==='erase'){eraseAt(g,g.start);return}
- g.host=hitCard(g.start)
+ g.inkColor=safeColor(prefs().inkColor)
+ g.tone=inkTone(g.inkColor,themeInk())
+ // The first stroke chooses the drawing plane. Later strokes can start
+ // on another card, or on empty space, without splitting this drawing.
+ g.session=brush!=='text'&&inkSession?.board===b.id?inkSession:null
+ g.drawing=g.session&&here(g.session.id)
+ g.host=g.drawing?inkHost(g.drawing):hitCard(g.start)
  if(g.host&&g.view.three)g.inkPlane=hostPlane(g.host,g.cam)
  if(brush==='text')return
  g.size=brush==='marker'?thick*2+10:thick
- $('#stroke').innerHTML=`<polyline stroke="${themeInk()}" stroke-opacity="${brush==='marker'?.32:1}" stroke-width="${g.size}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`
+ const pressure=strokeForce(g.start)
+ if(pressure!=null&&pressure!==.5&&(brush==='pen'||brush==='marker')){
+   g.pressures=[pressure];previewPressure(g,$('#stroke'));return
+ }
+ $('#stroke').innerHTML=`<polyline stroke="${g.tone}" stroke-opacity="${brush==='marker'?.32:1}" stroke-width="${g.size}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`
  extendStroke(g,g.start)
 }
 function extendStroke(g,p){
@@ -419,7 +698,8 @@ function extendStroke(g,p){
    $('#stroke').firstElementChild?.setAttribute('points',g.points.map(t=>t.x+','+t.y).join(' '))
    return
  }
- if(distance(old,p)>=1)g.points.push(p)
+ if(p!==g.start&&!addInkSample(g,p))return
+ if(g.pressures){previewPressure(g,$('#stroke'));return}
  // Append just this sample instead of re-parsing the whole stroke for every event.
  const svg=$('#stroke'),line=svg.firstElementChild
  if(!line||line.points.numberOfItems===g.points.length)return
@@ -428,18 +708,19 @@ function extendStroke(g,p){
 }
 function finishStroke(g,p){
  if(g.brush==='erase')return
+ if(g.session&&(g.session!==inkSession||g.session.board!==b.id||mode!=='pen'||g.drawing!==here(g.session.id)))return
  const text=g.brush==='text'
  if(text&&g.node?.kind==='text'){changeMode('select');pickCard(g.node);return}
  if(isShapeBrush(g.brush)){
    if(distance(g.start,p)<3)return
    g.points=shapePoints(g.brush,g.start,p,g.size)
- }else if(!text&&distance(g.points[g.points.length-1],p)>.5)g.points.push(p)
+ }else if(!text)addInkSample(g,p,true)
  const host=g.host&&here(g.host.id)
  let n
  if(host&&g.inkPlane)n=finishInkOnFace(g,host,text)
  else if(g.view.three){
    const {x,y,cz=0,gap,s}=g.view,cam=g.cam.inkPlane()
-   const plane=planeAt(cam,cam.project(x,y,cz),s,0,0)
+   const plane=planeAt(cam,cam.project(x,y,g.drawing?depth(g.drawing):cz),s,0,0)
    const pts=[]
    for(const sample of g.points){
      const q=plane.local(sample),check=plane.screen(q.x,q.y)
@@ -448,19 +729,26 @@ function finishStroke(g,p){
      }
      pts.push([q.x+x,q.y+y])
    }
-   n=inkCard(g.brush,pts,(text?thick+15:g.size)/s)
+   n=inkCard(g.brush,pts,(text?thick+15:g.size)/s,'',g.pressures)
    n.shift=clamp(cz/gap,-50,50)
  }
  else{
    const scale=g.view.s
    const pts=g.points.map(t=>[t.x/scale,t.y/scale])
-   n=inkCard(g.brush,pts,(text?thick+15:g.size)/scale)
+   n=inkCard(g.brush,pts,(text?thick+15:g.size)/scale,'',g.pressures)
    const world=g.cam.atDepth(n.x*scale,n.y*scale,0)
    n.x=bound(world.x);n.y=bound(world.y)
    if(host){const layer=rootLayer(host);n.z=layer.z;n.shift=layer.shift||0}
  }
- attachInk(n,host)
- remember();b.items.push(n);renderCards();save()
+ if(g.inkColor)n.textColor=g.inkColor
+ remember()
+ if(g.drawing)appendInk(g.drawing,n)
+ else{
+   if(g.session)n.id=g.session.id
+   attachInk(n,host)
+   b.items.push(n)
+ }
+ renderCards();save()
  if(text){changeMode('select');pickCard(n);editHere(n,'text')}
 }
 

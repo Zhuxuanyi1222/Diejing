@@ -40,7 +40,8 @@ function styleCard(n,el){
 function applyDesign(){
  const p=prefs()
  document.documentElement.style.setProperty('--fontCard',p.fontSize+'px')
- document.documentElement.style.setProperty('--uiFont',families[p.face])
+ document.documentElement.style.setProperty('--inkDefault',safeColor(p.textColor)||'var(--body)')
+ document.documentElement.style.setProperty('--inkContrast',p.contrast?'var(--ink)':'')
  document.documentElement.dataset.labels=p.labels
  if(data.localFace&&loadedFace!==data.localFace.name)installFace(data.localFace).catch(()=>toast(uiText('本地字体加载失败，已使用系统字体')))
  for(const n of b.items){const el=elements.get(n.id);if(el)styleCard(n,el)}
@@ -110,6 +111,16 @@ function setColor(where,key,c){
  renderPanel(true);layout();save()
 }
 function handleSettingInput(el,finish){
+ if(el.id==='inkCustom'){setInkColor(el.value);return true}
+ if(el.id==='inkHex'){
+   const color=el.value.trim().replace(/^#?/,'#')
+   if(safeColor(color))setInkColor(color)
+   else if(finish){
+     el.value=prefs().inkColor||inkTone('',themeInk())
+     toast(uiText('请输入六位颜色值'))
+   }
+   return true
+ }
  if(el.id==='cardCapacity'){
    if(finish)setPref('cardCapacity',el.value)
    return true
@@ -422,7 +433,7 @@ function startLayout(){
  sel.innerHTML=[['memo','memo',uiText('备注')],['duplicate','copy',uiText('复制')],['delete','trash',uiText('删除')],['cardMenu','more',uiText('更多')],['stop','close',uiText('取消')]].map(([key,icon,name])=>btn(key,icon,name)).join('')
  updateSpinButton()
  updateLayout()
- const defaults=orientationKey()==='wide'?{selection:[.5,.74],modebar:[.5,.19],orbitPod:[.98,.07],multiTools:[.98,.54]}:{selection:[.5,.77],modebar:[.5,.13],orbitPod:[.035,.37],multiTools:[.98,.49]}
+ const defaults=orientationKey()==='wide'?{selection:[.5,.74],modebar:[.5,.58],orbitPod:[.98,.07],multiTools:[.98,.54]}:{selection:[.5,.77],modebar:[.5,.59],orbitPod:[.035,.37],multiTools:[.98,.49]}
  for(const [k,pos] of Object.entries(defaults))if(!prefs().positions[orientationKey()]?.[k])placeZone($('#'+k),pos)
  editZone='toolbar';editItem='';syncLayoutEditor();drawSphere(true)
 }
@@ -465,6 +476,8 @@ function setupControls(){
 function handleControls(act,d,el){
  const p=prefs()
  switch(act){
+ case 'inkPalette':showInkPalette(el);return true
+ case 'inkPick':setInkColor(d.color);return true
  case 'moveTool':{
    const order=toolPlan(p).order
    const from=order.indexOf(d.key)

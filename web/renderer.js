@@ -917,14 +917,8 @@ function drawMotionFace(plane,cache,row){
  c.globalAlpha=1
  if(ink&&n.kind!=='text'){
    if(!n.paths?.length)return
-   const step=Math.max(1,Math.ceil(n.paths.length/160))
-   c.lineWidth=Math.max(.7,n.line*p.s);c.strokeStyle=n.ink||cache.ink
-   c.globalAlpha=n.kind==='marker'?.32:1;c.beginPath()
-   for(let i=0;i<n.paths.length;i+=step){
-     const x=n.paths[i][0]/(n.pathW||n.w),y=n.paths[i][1]/(n.pathH||n.h)
-     c.lineTo(a.x+x*(u.x-a.x)+y*(v.x-a.x),a.y+x*(u.y-a.y)+y*(v.y-a.y))
-   }
-   c.stroke();return
+   paintPressurePreview(c,n,pts,cache.ink)
+   return
  }
  const chosen=selected.has(n.id)
  if(!group&&!ink&&hull.surface){

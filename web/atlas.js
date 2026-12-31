@@ -147,14 +147,8 @@ function drawAtlas(){
    for(const {n,pts,p} of rows){
      const kind=n.type,group=kind==='group'
      if(kind==='pen'&&n.paths?.length&&n.kind!=='text'){
-       const a=pts[0],x=pts[1],y=pts[3]
-       ctx.globalAlpha=.72;ctx.strokeStyle=n.ink||tone;ctx.beginPath()
-       const every=Math.max(1,Math.ceil(n.paths.length/96))
-       for(let j=0;j<n.paths.length;j+=every){
-         const u=n.paths[j][0]/(n.pathW||n.w),v=n.paths[j][1]/(n.pathH||n.h)
-         ctx.lineTo(a.x+u*(x.x-a.x)+v*(y.x-a.x),a.y+u*(x.y-a.y)+v*(y.y-a.y))
-       }
-       ctx.stroke();continue
+       paintPressurePreview(ctx,n,pts,tone,.72)
+       continue
      }
      ctx.beginPath();atlasPath(ctx,pts)
      if(!group){ctx.globalAlpha=1;ctx.fillStyle=paper;ctx.fill()}
