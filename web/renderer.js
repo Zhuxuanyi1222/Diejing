@@ -409,6 +409,7 @@ function writeProjection(row,cam,v,width,height,dense,count){
 // linked rows and tables can depend on other records and are refreshed as
 // a unit on model edits. Camera motion never invalidates their content.
 function contentStamp(n){
+ if(n.type==='dialogue')return [n.type,n.title,n.memo,n.size?.w,n.size?.h,n.speakers,n.showNames,n.messages]
  if(n.cells||n.type==='pen'||n.type==='goal'||n.type==='list'||n.type==='module'||n.type==='board')return null
  const p=prefs(),size=shownSize(n)
  const paragraph=n.type==='note'||n.type==='plain'
@@ -889,7 +890,7 @@ function motionTile(cache,row){
  c.setTransform(cache.factor,0,0,cache.factor,tile.x,tile.y)
  c.clearRect(0,0,128,64)
  const label=(n.type==='plain'?n.text||'':n.title||n.filename||el._faceTitle||names[n.type]||'').slice(0,32)
- const line=back?'':(n.type==='plain'?'':n.text||n._lazy?.head||n.rows?.[0]?.label||n.url||'').slice(0,48)
+ const line=back?'':(n.type==='plain'?'':n.text||n._lazy?.head||n.messages?.at(-1)?.text||n.rows?.[0]?.label||n.url||'').slice(0,48)
  c.fillStyle=!prefs().contrast&&safeColor(n.titleColor)||cache.ink
  c.textAlign=back?'center':'left';c.font='600 11px sans-serif'
  c.fillText(label,back?64:6,back?36:16,116)

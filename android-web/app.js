@@ -134,7 +134,7 @@ $('#restore').onchange=async e=>{
    showModal(uiText('导入画布'),`<p>${uiText('将添加')} ${incoming.length} ${uiText('张画布，并保留现有内容。')}</p>`,async()=>{if(await activate(incoming[0],incoming))toast(uiText('已导入画布'))},uiText('导入'))
  }catch{toast(uiText('无法读取，请选择叠境导出的备份'))}
 }
-const toolsList=['plain','note','list','image','pen','board','module','insert','|','goal']
+const toolsList=['plain','note','list','image','pen','board','module','dialogue','insert','|','goal']
 toolbar.innerHTML=toolsList.map(type=>type==='|'?split:`<button data-a="${type}" aria-label="${type==='image'?uiText('导入图片'):type==='pen'?uiText('自由批注'):names[type]}" title="${type==='image'?uiText('导入图片'):type==='pen'?uiText('自由批注'):names[type]}">${ic(type,22)}<span>${names[type]}</span></button>`).join('')
 function toolsState(){
  for(const top of $('header .end').querySelectorAll('button')){
@@ -290,7 +290,7 @@ function goalEntries(){
 }
 function results(query='',extra=new Set()){
  const term=query.toLowerCase().trim()
- const found=b.items.filter(n=>!n.conditionOf&&(!term||extra.has(n.id)||[titleOf(n),n.text,n.memo||'',n.url,...(n.cells?.flat()||[]),...n.rows.map(r=>r.label)].some(v=>String(v??'').toLowerCase().includes(term))))
+ const found=b.items.filter(n=>!n.conditionOf&&(!term||extra.has(n.id)||dialogueMatches(n,term)||[titleOf(n),n.text,n.memo||'',n.url,...(n.cells?.flat()||[]),...n.rows.map(r=>r.label)].some(v=>String(v??'').toLowerCase().includes(term))))
  return panelEntries(found,40,n=>action('follow',n.type,`<span class="ellipsis">${esc(titleOf(n))}</span>`,'entry line',`data-id="${n.id}"`))||`<p class="sub block">${uiText('没有匹配的内容')}</p>`
 }
 function renderPanel(keepScroll=false,before=panelBounds(),opening=false){
@@ -444,6 +444,7 @@ function add(type,loc,extras){
  if(separateCards([n])||snapped)layout()
  revealNew(n);pickCard(n);save()
  if(!extras)animateEntry(n)
+ if(type==='dialogue'&&!extras)openDialogue(n)
 }
 function readFile(f){
  return new Promise((resolve,reject)=>{
@@ -714,7 +715,7 @@ function doAction(act,el,loc){
  if(act==='upBoard')return goParent()
  if(act==='selectAll')return selectAllCards()
  if(act==='cancel'){modal.close();return}
- if(['plain','goal','note','image','list','link','group','file','table','module','progress'].includes(act))return add(act,loc)
+ if(['plain','goal','note','image','list','link','group','file','table','module','progress','dialogue'].includes(act))return add(act,loc)
  if(['pen','connect'].includes(act))return changeMode(mode===act?'select':act)
  switch(act){
    case 'boards':boardsMenu(el);break
@@ -800,7 +801,7 @@ function pinching(){
 function pauseClick(){blockClick=true;setTimeout(()=>blockClick=false,50)}
 toolbar.addEventListener('pointerdown',e=>{
  const el=e.target.closest('button')
- if(spatialPreview()||e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','board','progress','table'].includes(el.dataset.a))return
+ if(spatialPreview()||e.button!==0||e.isPrimary===false||ghost||customLayout||!el||!['plain','note','list','link','goal','group','image','module','board','progress','table','dialogue'].includes(el.dataset.a))return
  el.setPointerCapture(e.pointerId)
  ghost={el,start:localPoint(e),action:el.dataset.a,id:e.pointerId}
 })

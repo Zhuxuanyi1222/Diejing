@@ -6,12 +6,13 @@ function cellLabel(n,i,j){
  return n.type==='table'?`${uiText('第')} ${i+1} ${uiText('行第')} ${j+1} ${uiText('列')}`:`${uiText('第')} ${i+1} ${uiText('项')}${j?uiText('数值'):uiText('名称')}`
 }
 function insertItems(atPointer=false){
- // Board follows the dock's overflow policy. At the pointer it also
- // provides a location-specific action, independent of the dock.
+ // The canvas menu can create a Board or dialogue at the pointer.
+ // In Insert, each of those tools only appears when absent from the dock.
  const entries=new Set(insertOverflow())
- if(atPointer)entries.add('board')
+ const local=['board','dialogue']
+ if(atPointer)for(const key of local)entries.add(key)
  for(const key of ['table','progress','module'])entries.add(key)
- return [...entries].map(t=>t==='board'&&atPointer?item('fromHere',t,names[t],'data-type="board"'):item(t,t,names[t])).join('')+
+ return [...entries].map(t=>atPointer&&local.includes(t)?item('fromHere',t,names[t],`data-type="${t}"`):item(t,t,names[t])).join('')+
    divider+item('link','link',uiText('链接'))+item('group','group',uiText('分组'))+item('file','file',uiText('添加文件'))
 }
 function isPlot(n){return n?.type==='bars'||n?.type==='pie'}
@@ -273,6 +274,7 @@ function previewInBox(c){
    const m=metrics(b,c)
    return (t==='goal'?donut(m):progress(m))+m.parts.filter(p=>!hiddenMeterRow(p)).map(p=>`<div>${p.complete?'✓':'○'} ${esc(p.ref?surfaceTitle(p.ref):p.label)} · ${esc(gapLabel(p))}</div>`).join('')
  }
+ if(t==='dialogue')return '<div class="talkPreview">'+dialogueLines(c,false,4)+'</div>'
  if(t==='progress')return progress({value:chartValue(c)/100})+ratioStr(chartValue(c)/100)
  if(t==='pen'&&c.kind!=='text')return '<div class="miniInk">'+penBody(c).split('<i class="moveInk"')[0]+'</div>'
  return h||esc(c.url||c.filename||uiText('暂无正文'))
@@ -351,6 +353,7 @@ function specialAction(act,d,el){
  const n=here(d.id)
  if(chartLinkAction(act,d,n))return true
  switch(act){
+ case 'editDialogue':openDialogue(n);return true
  case 'insert':{
    menuAt(el,insertItems());const rect=el.getBoundingClientRect()
    menu.style.left=clamp(rect.x-menu.offsetWidth/2+rect.width/2,10,innerWidth-menu.offsetWidth-10)+'px'
@@ -367,4 +370,333 @@ function specialAction(act,d,el){
  case 'importIn':pendingBox=n.id;add('image');return true
  }
  return false
+}
+
+
+// Dialogue entries are ordinary local card data. The canvas only needs a
+// small read-only excerpt. The editor pages backwards through longer chats.
+function dialogueLines(n,editing=false,limit=6){
+ const offset=Math.max(0,n.messages.length-limit)
+ const speakers=new Map(n.speakers.map(s=>[s.id,s]))
+ const lines=n.messages.slice(offset).map(m=>{
+   const speaker=speakers.get(m.speakerId)
+   if(!speaker)return ''
+   const side=speaker.side==='right'?'right':'left'
+   const who=n.showNames?'<bdi class="talkName">'+esc(speaker.name)+'</bdi>':''
+   const text=!editing&&m.text.length>240?m.text.slice(0,240)+'…':m.text
+   const body=who+'<span class="talkBubble" dir="auto">'+esc(text)+'</span>'
+   return editing?
+     `<button type="button" class="talkRow ${side}" data-talk="edit" data-key="${esc(m.id)}" title="${uiText('编辑消息')}">${body}</button>`:
+     `<div class="talkRow ${side}">${body}</div>`
+ }).join('')
+ if(!lines)return `<div class="talkEmpty">${ic('dialogue',28)}<span>${uiText('还没有消息')}</span></div>`
+ return (offset&&editing?`<button type="button" class="talkEarlier" data-talk="earlier">${uiText('查看更早的消息')}</button>`:'')+lines
+}
+function dialogueCard(n){
+ const entries=n.messages.length
+ const label=entries?uiText('编辑对话'):uiText('开始对话')
+ return `<div class="talkPreview">${dialogueLines(n)}</div>
+ <div class="talkOpen"><span>${entries?uiText('{n} 条消息').replace('{n}',entries):''}</span>
+ ${action('editDialogue',entries?'edit':'plus',label,'textbtn',`data-id="${esc(n.id)}"`)}</div>`
+}
+function dialogueMatches(n,term){
+ return n.type==='dialogue'&&(n.messages.some(m=>m.text.toLowerCase().includes(term))||
+   n.speakers.some(s=>s.name.toLowerCase().includes(term)))
+}
+function dialogueNext(n,speakerId){
+ const current=dialogueSpeaker(n,speakerId)
+ if(!current)return n.speakers[0].id
+ const opposite=new Set(n.speakers.filter(s=>s.side!==current.side).map(s=>s.id))
+ if(!opposite.size)return current.id
+ for(let i=n.messages.length-1;i>=0;i--){
+   const id=n.messages[i].speakerId
+   if(opposite.has(id))return id
+ }
+ return opposite.values().next().value
+}
+function dialogueTools(n,who){
+ return n.speakers.map(s=>{
+   const name=esc(s.name),side=s.side==='right'?uiText('右侧'):uiText('左侧')
+   return `<button type="button" class="talkChoice ${s.side==='right'?'right':'left'}" data-talk="choose" data-key="${esc(s.id)}" aria-pressed="${who===s.id}" title="${side} · ${name}" aria-label="${side} · ${name}"><bdi>${name}</bdi></button>`
+ }).join('')
+}
+function dialoguePeople(n){
+ const used=new Set(n.messages.map(m=>m.speakerId))
+ return n.speakers.map(s=>{
+   const key=esc(s.id),locked=n.speakers.length===1||used.has(s.id)
+   const lockLabel=used.has(s.id)?uiText('请先更改该角色的消息归属'):uiText('至少保留一位发言人')
+   return `<div class="talkPerson" data-person="${key}">
+     <input type="text" data-name="${key}" value="${esc(s.name)}" aria-label="${uiText('发言人姓名')}" placeholder="${uiText('发言人姓名')}" dir="auto" autocomplete="off">
+     <div class="talkSides">${['left','right'].map(side=>`<button type="button" data-talk="side" data-side="${side}" aria-pressed="${s.side===side}">${side==='left'?uiText('左侧'):uiText('右侧')}</button>`).join('')}</div>
+     <button type="button" data-talk="remove" aria-label="${uiText('移除发言人')}" title="${locked?lockLabel:uiText('移除发言人')}" ${locked?'disabled':''}>${ic('trash',16)}</button>
+   </div>`
+ }).join('')
+}
+function dialogueEditorHTML(n){
+ const control=(key,icon,label)=>`<button type="button" data-talk="${key}" aria-label="${label}" title="${label}">${ic(icon,17)}</button>`
+ return `<section class="talkEditor" aria-label="${uiText('编辑对话')}">
+   <div class="talkHead">${ic('dialogue',22)}
+     <input class="talkTitle" value="${esc(n.title)}" placeholder="${uiText('对话')}" aria-label="${uiText('对话标题')}" maxlength="180" autocomplete="off">
+     <button type="button" data-talk="people">${ic('tune',17)}${uiText('发言人')}</button>
+     <button type="button" data-talk="done">${uiText('完成')}</button>
+   </div>
+   <div class="talkMain">
+     <div class="talkLog" aria-label="${uiText('对话')}" tabindex="0"></div>
+     <div class="talkBottom">
+       <div class="talkEditing" hidden>
+         <span>${uiText('编辑消息')}</span>
+         ${control('up','conditionUp',uiText('上移'))}${control('down','down',uiText('下移'))}
+         ${control('delete','trash',uiText('删除消息'))}
+         <button type="button" data-talk="cancel">${uiText('取消')}</button>
+       </div>
+       <div class="talkRoles">
+         <div class="talkChips" role="group" aria-label="${uiText('发言人')}"></div>
+         ${control('add','plus',uiText('添加发言人'))}
+       </div>
+       <div class="talkComposer">
+         <textarea rows="1" placeholder="${uiText('输入消息')}" aria-label="${uiText('输入消息')}" dir="auto" enterkeyhint="send"></textarea>
+         <button type="button" data-talk="send">${uiText('发送')}</button>
+       </div>
+     </div>
+   </div>
+   <div class="talkSettings" hidden>
+     <label class="talkToggle"><span>${uiText('显示名字')}</span><input type="checkbox" ${n.showNames?'checked':''}></label>
+     <div class="talkPeople"></div>
+     <div class="talkAdd">
+       <button type="button" data-talk="add" data-side="left">${ic('plus',16)}${uiText('添加到左侧')}</button>
+       <button type="button" data-talk="add" data-side="right">${ic('plus',16)}${uiText('添加到右侧')}</button>
+     </div>
+   </div>
+ </section>`
+}
+function openDialogue(n){
+ if(n?.type!=='dialogue'||modal.open||spatialPreview()||here(n.id)!==n)return
+ endTyping();stopOrbit();stopFly();dismissContext();cancelHold()
+ if(mode!=='select')changeMode('select')
+ pickCard(n)
+ const board=b
+ modalCallback=null
+ modal.innerHTML=dialogueEditorHTML(n)
+ modal.classList.add('talkWindow')
+ const root=modal.querySelector('.talkEditor'),find=q=>root.querySelector(q)
+ const actionButton=key=>find('[data-talk="'+key+'"]')
+ const main=find('.talkMain'),settings=find('.talkSettings'),log=find('.talkLog')
+ const composer=find('textarea'),chips=find('.talkChips'),people=find('.talkPeople')
+ const send=actionButton('send'),title=find('.talkTitle'),namesToggle=find('.talkToggle input')
+ let editing='',author='',limit=80,changed=false,closed=false
+ // Some Android keyboards resize only the visual viewport.
+ const viewport=globalThis.visualViewport
+ function fitKeyboard(){
+   if(!viewport)return
+   const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<12
+   modal.style.setProperty('--talkHeight',Math.floor(viewport.height)+'px')
+   modal.style.setProperty('--talkTop',Math.floor(viewport.offsetTop)+'px')
+   if(atBottom)log.scrollTop=log.scrollHeight
+ }
+ const valid=()=>b===board&&here(n.id)===n
+ function persist(){
+   changed=true
+   deferSave()
+ }
+ function updateLog(follow=false){
+   const top=log.scrollTop
+   log.innerHTML=dialogueLines(n,true,limit)
+   if(editing)for(const el of log.querySelectorAll('[data-key]'))el.classList.toggle('talkActive',el.dataset.key===editing)
+   log.scrollTop=follow?log.scrollHeight:top
+ }
+ function resizeInput(){
+   composer.style.height='auto'
+   composer.style.height=composer.scrollHeight+2+'px'
+   send.disabled=!composer.value.trim()
+ }
+ function refreshTools(){
+   chips.innerHTML=dialogueTools(n,editing?author:n.speakerId)
+   const chip=chips.querySelector('[aria-pressed=true]')
+   if(chip){
+     const x=chip.offsetLeft
+     if(x<chips.scrollLeft||x+chip.offsetWidth>chips.scrollLeft+chips.clientWidth)chips.scrollLeft=x
+   }
+   find('.talkEditing').hidden=!editing
+   if(editing){
+     const i=n.messages.findIndex(m=>m.id===editing)
+     actionButton('up').disabled=i<1
+     actionButton('down').disabled=i===n.messages.length-1
+   }
+   send.textContent=editing?uiText('保存'):uiText('发送')
+   resizeInput()
+ }
+ function focusInput(){
+   composer.focus({preventScroll:true})
+   composer.setSelectionRange(composer.value.length,composer.value.length)
+ }
+ function returnToDraft(){
+   editing='';author=''
+   composer.value=n.dialogueDraft||''
+ }
+ function saveEdit(){
+   const old=n.messages.find(m=>m.id===editing)
+   if(!old||!composer.value.trim())return false
+   if(old.text!==composer.value||old.speakerId!==author){
+     remember()
+     saveDialogueMessage(n,author,composer.value,editing)
+     persist()
+   }
+   returnToDraft()
+   return true
+ }
+ function submit(){
+   if(!valid()||!composer.value.trim())return
+   const add=!editing
+   if(add){
+     const id=n.speakerId
+     remember()
+     saveDialogueMessage(n,id,composer.value)
+     n.speakerId=dialogueNext(n,id)
+     delete n.dialogueDraft
+     composer.value=''
+     persist()
+   }else if(!saveEdit())return
+   refreshTools();updateLog(add);focusInput()
+ }
+ function saveField(input){
+   if(!valid())return
+   if(input===title){
+     const next=input.value.trim()
+     if(n.title!==next){
+       remember();n.title=next
+       if(next)nameNewCard(n,titlePool(b,n.id))
+       title.value=n.title;persist()
+     }
+   }else if(input.dataset.name){
+     const s=dialogueSpeaker(n,input.dataset.name)
+     if(!s)return
+     const name=input.value.trim()||s.name
+     input.value=name
+     if(name!==s.name){
+       remember()
+       n.speakers=n.speakers.map(item=>item===s?{...s,name}:item)
+       persist()
+     }
+   }
+ }
+ function manage(show){
+   main.hidden=show;settings.hidden=!show
+   actionButton('people').innerHTML=show?uiText('返回对话'):ic('tune',17)+uiText('发言人')
+   if(show)people.innerHTML=dialoguePeople(n)
+   else{updateLog();refreshTools()}
+ }
+ function addPerson(side){
+   remember()
+   const speaker=addSpeaker(n,side)
+   if(editing)author=speaker.id
+   persist();manage(true)
+   const field=people.querySelector('.talkPerson:last-child input')
+   field.focus();field.select()
+ }
+ function finish(){
+   if(closed)return
+   closed=true
+   if(valid()){
+     saveField(title)
+     if(document.activeElement?.dataset?.name)saveField(document.activeElement)
+     if(editing&&composer.value.trim())saveEdit()
+   }
+   if(viewport){
+     viewport.removeEventListener('resize',fitKeyboard)
+     viewport.removeEventListener('scroll',fitKeyboard)
+     modal.style.removeProperty('--talkHeight');modal.style.removeProperty('--talkTop')
+   }
+   modal.classList.remove('talkWindow')
+   modal.removeEventListener('close',finish)
+   if(modal.open)modal.close()
+   if(valid()&&changed){renderCards();save()}
+   if(valid())toolsState()
+ }
+ root.addEventListener('change',e=>{
+   if(!valid())return
+   if(e.target===namesToggle){
+     remember();n.showNames=namesToggle.checked;persist()
+   }else saveField(e.target)
+ })
+ composer.addEventListener('input',()=>{
+   resizeInput()
+   if(!editing&&valid()){
+     if(composer.value)n.dialogueDraft=composer.value
+     else delete n.dialogueDraft
+     persist()
+   }
+ })
+ root.addEventListener('keydown',e=>{
+   if(e.isComposing||e.keyCode===229)return
+   if(e.key==='Escape'){
+     e.preventDefault()
+     if(!settings.hidden)manage(false)
+     else if(editing){returnToDraft();updateLog();refreshTools()}
+     else finish()
+   }else if(e.key==='Enter'&&e.target===composer&&!e.shiftKey){
+     e.preventDefault();submit()
+   }else if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){
+     e.preventDefault();e.target.blur()
+   }
+ })
+ root.addEventListener('click',e=>{
+   const button=e.target.closest('[data-talk]')
+   if(!button||button.disabled||!valid())return
+   e.stopPropagation()
+   const {talk,key,side}=button.dataset
+   const person=button.closest('[data-person]')?.dataset.person
+   switch(talk){
+     case 'done':finish();break
+     case 'people':manage(settings.hidden);break
+     case 'earlier':{
+       const bottom=log.scrollHeight-log.scrollTop
+       limit+=80;updateLog();log.scrollTop=log.scrollHeight-bottom;break
+     }
+     case 'add':addPerson(side||'left');break
+     case 'side':{
+       const s=dialogueSpeaker(n,person)
+       if(!s||s.side===side)return
+       remember();n.speakers=n.speakers.map(item=>item===s?{...s,side}:item)
+       for(const choice of button.parentElement.children)choice.setAttribute('aria-pressed',String(choice===button))
+       persist();break
+     }
+     case 'remove':{
+       if(n.speakers.length===1||n.messages.some(m=>m.speakerId===person))return
+       remember();removeSpeaker(n,person)
+       if(author===person)author=n.speakerId
+       people.innerHTML=dialoguePeople(n);persist();break
+     }
+     case 'choose':
+       if(editing)author=key
+       else if(n.speakerId!==key){n.speakerId=key;persist()}
+       refreshTools();focusInput();break
+     case 'edit':{
+       if(editing===key){focusInput();break}
+       if(editing&&!saveEdit()){focusInput();return}
+       const m=n.messages.find(item=>item.id===key)
+       if(!m)return
+       editing=m.id;author=m.speakerId;composer.value=m.text
+       refreshTools();updateLog();focusInput()
+       log.querySelector('.talkActive')?.scrollIntoView({block:'nearest'});break
+     }
+     case 'cancel':returnToDraft();refreshTools();updateLog();break
+     case 'up':case 'down':
+       if(!editing)return
+       remember();moveDialogueMessage(n,editing,talk==='up'?-1:1);persist()
+       if(n.messages.findIndex(m=>m.id===editing)<n.messages.length-limit)limit+=80
+       updateLog();refreshTools();log.querySelector('.talkActive')?.scrollIntoView({block:'nearest'});break
+     case 'delete':
+       if(!editing)return
+       remember();deleteDialogueMessage(n,editing);persist();returnToDraft();refreshTools();updateLog();break
+     case 'send':submit();break
+   }
+ })
+ modal.addEventListener('close',finish)
+ modal.showModal()
+ if(viewport){
+   viewport.addEventListener('resize',fitKeyboard)
+   viewport.addEventListener('scroll',fitKeyboard)
+   fitKeyboard()
+ }
+ returnToDraft();refreshTools();updateLog(true);focusInput()
 }

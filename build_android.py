@@ -1,6 +1,6 @@
-"""Build an unsigned Diejing 1.1.2 APK using a verified release shell.
+"""Build an unsigned Diejing 1.1.3 APK using a verified release shell.
 
-Use --pen for a parallel installation. With no option, the current
+Use --dialogue for a parallel installation. With no option, the current
 1.1.x package name is retained. Sign the output with Android SDK apksigner
 using your own key. No signing material is included in this repository.
 """
@@ -11,8 +11,8 @@ import struct
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.1.2'
-VERSION_CODE = 59
+VERSION = '1.1.3'
+VERSION_CODE = 60
 ORIGINAL = '246fcaf7d3051252fa75a7477208843bd199ec092e499ba7f37c0f355957c2c5'
 RELEASE_105 = '01133486d171cd250cd8aaa17361a63b0a529130a4ba19a85e784ad806b61941'
 RELEASE_110 = 'bcaab2a3c3bd92ebc8b0c0e38728edea1adb8f936d30b332285d76d5aed55e5f'
@@ -96,6 +96,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('base', type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dialogue', dest='package', action='store_const', const='studio.diejing.dialog')
     mode.add_argument('--pen', dest='package', action='store_const', const='studio.diejing.pencil')
     mode.add_argument('--standalone', dest='package', action='store_const', const='studio.diejing.canvas')
     args = parser.parse_args()

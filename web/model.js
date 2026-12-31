@@ -1,7 +1,7 @@
 'use strict';
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)
 let names
-bindLanguage(()=>{names={board:'Board',plain:uiText('文本'),select:uiText('选择'),hand:uiText('抓手'),note:uiText('笔记'),list:uiText('清单'),image:uiText('图片'),link:uiText('链接'),pen:uiText('批注'),group:uiText('分组'),connect:uiText('连线'),goal:uiText('目标'),file:uiText('文件'),bars:uiText('柱状图'),pie:uiText('饼状图'),table:uiText('表格'),module:uiText('收纳模块'),progress:uiText('进度条'),insert:uiText('插入')}})
+bindLanguage(()=>{names={board:'Board',plain:uiText('文本'),select:uiText('选择'),hand:uiText('抓手'),note:uiText('笔记'),list:uiText('清单'),image:uiText('图片'),link:uiText('链接'),pen:uiText('批注'),group:uiText('分组'),connect:uiText('连线'),goal:uiText('目标'),file:uiText('文件'),bars:uiText('柱状图'),pie:uiText('饼状图'),table:uiText('表格'),module:uiText('收纳模块'),dialogue:uiText('对话'),progress:uiText('进度条'),insert:uiText('插入')}})
 const colors=['#ffffff','#ebe7ff','#ddecff','#d9f5ec','#fff2c7','#ffe3d4','#ffe1ee']
 const inks=['#38364a','#7354f6','#3083db','#12a889','#ee972e','#f06977']
 // Numerical guard for very distant boards. The actual zoom floor comes from the visible cards.
@@ -13,7 +13,82 @@ const num=v=>val(v,0,1e12)
 const fmt=n=>Number(n.toFixed(6)).toLocaleString(uiLocale,{maximumFractionDigits:6})
 const ratioStr=r=>r===1?'100%':r===0?'0%':r<.001?'<0.1%':r>.999?'>99.9%':(Math.round(r*1000)/10)+'%'
 function fresh(title=uiText('未命名画布')){return {id:uid(),title,items:[],edges:[],marks:[],view:{x:0,y:0,s:1,three:false,yaw:-.60,pitch:.42,gap:165,front:false,backs:true,grid:true}}}
-function make(type,x,y){return {...(type==='table'?{cells:[['',''],['',''],['','']]}:['bars','pie'].includes(type)?{cells:[['','']]}:{}),id:uid(),type,x,y,z:0,title:'',text:'',color:0,rows:[],url:'',w:620,h:410,parent:null}}
+// Speaker IDs and message IDs are local to one card. Messages resolve names
+// and sides on display, so renaming a speaker also updates older messages.
+function freshDialogue(){
+ const a={id:uid(),name:'A',side:'left'},b={id:uid(),name:'B',side:'right'}
+ return {speakers:[a,b],speakerId:a.id,showNames:false,messages:[]}
+}
+function dialogueSpeaker(n,id=n?.speakerId){
+ return n?.type==='dialogue'?n.speakers.find(s=>s.id===id):undefined
+}
+function speakerLetter(index){
+ let label=''
+ for(let i=index+1;i>0;i=Math.floor((i-1)/26))label=String.fromCharCode(65+(i-1)%26)+label
+ return label
+}
+// Replace arrays and records on edits. Undo entries share the previous arrays.
+function addSpeaker(n,side='left'){
+ if(n?.type!=='dialogue'||!['left','right'].includes(side))return false
+ const used=new Set(n.speakers.map(s=>s.name.trim().toUpperCase()))
+ let i=n.speakers.length
+ while(used.has(speakerLetter(i)))i++
+ const speaker={id:uid(),name:speakerLetter(i),side}
+ n.speakers=[...n.speakers,speaker];n.speakerId=speaker.id
+ return speaker
+}
+function removeSpeaker(n,id){
+ if(!id||!dialogueSpeaker(n,id)||n.speakers.length===1||n.messages.some(m=>m.speakerId===id))return false
+ n.speakers=n.speakers.filter(s=>s.id!==id)
+ if(n.speakerId===id)n.speakerId=n.speakers[0].id
+ return true
+}
+function saveDialogueMessage(n,speakerId,text,editingId=''){
+ if(!speakerId||!dialogueSpeaker(n,speakerId)||typeof text!=='string'||!text.trim())return false
+ const index=editingId?n.messages.findIndex(m=>m.id===editingId):-1
+ if(editingId&&index<0)return false
+ const message={id:editingId||uid(),speakerId,text}
+ if(index<0)n.messages=[...n.messages,message]
+ else{
+   const list=n.messages.slice()
+   list[index]=message;n.messages=list
+ }
+ return message
+}
+function moveDialogueMessage(n,id,offset){
+ if(n?.type!=='dialogue'||!Number.isInteger(offset)||!offset)return false
+ const index=n.messages.findIndex(m=>m.id===id),dest=index+offset
+ if(index<0||dest<0||dest>=n.messages.length)return false
+ const list=n.messages.slice(),[message]=list.splice(index,1)
+ list.splice(dest,0,message);n.messages=list
+ return true
+}
+function deleteDialogueMessage(n,id){
+ if(n?.type!=='dialogue'||!n.messages.some(m=>m.id===id))return false
+ n.messages=n.messages.filter(m=>m.id!==id)
+ return true
+}
+function importDialogue(n,t){
+ // Reject ambiguous IDs and missing references instead of assigning speech
+ // to another person. Empty cards without saved settings keep the defaults.
+ if(t.speakers==null&&t.messages==null)return
+ if(!Array.isArray(t.speakers)||!t.speakers.length||!Array.isArray(t.messages??[]))throw Error()
+ const roles=new Set(),lines=new Set()
+ n.speakers=t.speakers.map((s,i)=>{
+   if(!routeToken(s?.id)||roles.has(s.id)||typeof s.name!=='string'||!['left','right'].includes(s.side))throw Error()
+   roles.add(s.id)
+   return {id:s.id,name:s.name.trim()?s.name:speakerLetter(i),side:s.side}
+ })
+ n.speakerId=roles.has(t.speakerId)?t.speakerId:n.speakers[0].id
+ n.showNames=t.showNames===true
+ if(typeof t.dialogueDraft==='string'&&t.dialogueDraft)n.dialogueDraft=t.dialogueDraft
+ n.messages=(t.messages??[]).map(m=>{
+   if(!routeToken(m?.id)||lines.has(m.id)||!roles.has(m.speakerId)||typeof m.text!=='string'||!m.text.trim())throw Error()
+   lines.add(m.id)
+   return {id:m.id,speakerId:m.speakerId,text:m.text}
+ })
+}
+function make(type,x,y){return {...(type==='dialogue'?freshDialogue():type==='table'?{cells:[['',''],['',''],['','']]}:['bars','pie'].includes(type)?{cells:[['','']]}:{}),id:uid(),type,x,y,z:0,title:'',text:'',color:0,rows:[],url:'',w:620,h:410,parent:null}}
 // Only remove the exact legacy auto-assignment. Existing manual depths,
  // imported custom layers, annotation offsets and group membership survive.
 function retireAutoLayers(board){
@@ -30,6 +105,7 @@ function row(kind='check',label=''){return {kind,label,done:false,now:0,total:10
 const lookup=(board,id)=>typeof layoutIndex!=='undefined'&&layoutIndex&&board===b?layoutIndex.get(id):board.items.find(n=>n.id===id)
 const urlOf=s=>{try{if(!s.trim())return '';let u=new URL(/^[a-z][\w+.-]*:/i.test(s.trim())?s.trim():'https://'+s.trim());return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 function titleOf(n){
+ if(n.type==='dialogue')return n.title.trim()||uiText('对话')
  if(n.type==='board'&&typeof boardHeader==='function')return boardHeader(n.childId)?.title||n.title||uiText('未命名画布')
  if(n.type==='list'&&!n.title.trim())return n.rows.find(r=>r.label.trim())?.label.trim().slice(0,55)||uiText('未命名清单')
  if(n.type==='plain')return n._lazy?.head||n.text.trimStart().slice(0,55).split('\n',1)[0].trimEnd()||uiText('文本卡片')
@@ -184,9 +260,10 @@ function imported(raw){
    Object.assign(b.view,{x:bound(v.x),y:bound(v.y),s:val(v.s,VIEW_EPS,3,1),three:!!v.three,cz:bound(v.cz),yaw:wrap(val(v.yaw,-1e6,1e6,-.48)),pitch:wrap(val(v.pitch,-1e6,1e6,.38)),gap:val(v.gap,12,360,165),front:!!v.front,backs:!v.front&&v.backs!==false,grid:v.grid!==false})
    const ids=new Set()
    b.items=src.items.map(t=>{
-     if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','progress','board'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
+     if(!['plain','note','list','goal','link','image','file','pen','group','table','pie','bars','module','dialogue','progress','board'].includes(t.type)||typeof t.id!=='string'||!t.id||ids.has(t.id))throw Error()
      ids.add(t.id)
      const n=make(t.type,bound(t.x),bound(t.y))
+     if(n.type==='dialogue')importDialogue(n,t)
      if(t.size&&t.type!=='pen'&&t.type!=='group')n.size={w:val(t.size.w,130,6000,274),h:val(t.size.h,56,6000,155)}
      if(routeToken(t.routeId))n.routeId=t.routeId
      if(t.type==='board'){

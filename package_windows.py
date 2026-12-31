@@ -50,14 +50,14 @@ def pack(base):
         if t==10 and i>=202:
             datum=(ROOT/'web'/WEB[i-202]).read_bytes()
         if t==24:
-            datum=datum.replace(b'1.1.0.0',b'1.1.2.0')
+            datum=datum.replace(b'1.1.0.0',b'1.1.3.0')
         if t==16:
-            datum=bytearray(datum.replace(wide('1.1.0'),wide('1.1.2')))
+            datum=bytearray(datum.replace(wide('1.1.0'),wide('1.1.3')))
             sig=datum.index(bytes.fromhex('bd04effe'))
             # VS_FIXEDFILEINFO stores both versions in two WORD pairs.
             for f in (8,16):
                 assert struct.unpack_from('<II',datum,sig+f)==((1<<16)|1,0)
-                struct.pack_into('<II',datum,sig+f,(1<<16)|1,2<<16)
+                struct.pack_into('<II',datum,sig+f,(1<<16)|1,3<<16)
         assets.extend(bytes(-len(assets)%8))
         struct.pack_into('<II',assets,entry,rva+len(assets),len(datum))
         assets.extend(datum)
@@ -67,7 +67,7 @@ def pack(base):
     for i,n in enumerate(['WebView2Loader.dll','Licenses.txt']+list(WEB),200):
         ident.update(n.encode());ident.update(hashlib.sha256(expected[10,i]).digest())
     # Keep Diejing's window class, single-instance mutex, WebView profile and host.
-    for a,b,count in [('1.1.0','1.1.2',1),('App-0d716a28f43a100e','App-'+ident.hexdigest()[:16],1)]:
+    for a,b,count in [('1.1.0','1.1.3',1),('App-0d716a28f43a100e','App-'+ident.hexdigest()[:16],1)]:
         assert len(a)==len(b) and hdr.count(wide(a))==count
         hdr=hdr.replace(wide(a),wide(b))
     # The release has only a relocation table after its resource payload.

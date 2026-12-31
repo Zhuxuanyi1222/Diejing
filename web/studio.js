@@ -178,7 +178,7 @@ function paintPrefs(){
  <div class="settingsGrid">${command('exportOne','export',uiText('导出当前画布')) }${command('restoreAuto','undo',uiText('从存档恢复'))}</div>
  <h3>${uiText('文件与数据')}</h3><div class="settingsGrid">${command('image','image',uiText('导入图片'))}${command('file','file',uiText('添加文件'))}${command('import','import',uiText('导入备份'))}${command('export','export',uiText('导出全部画布'))}${command('storage','saved',uiText('存储状态'))}${command('help','note',uiText('操作指南'))}</div></section>
  ${labSettings(p,toggle)}
- </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}${uiText('重置所有设置')}</button><span class="tiny">1.1.2</span>${action('close','check',uiText('完成'),'primary')}</div>`
+ </div><div id="panelFoot"><button class="resetPrefs" data-a="resetAll">${ic('reset',17)}${uiText('重置所有设置')}</button><span class="tiny">1.1.3</span>${action('close','check',uiText('完成'),'primary')}</div>`
  for(const el of drawer.querySelectorAll('section[data-page]'))el.hidden=el.dataset.page!==settingPage
 }
 let shapeBrushes

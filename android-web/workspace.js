@@ -115,6 +115,7 @@ function cardBody(n,memo){
  if(t==='progress')body+=progressControl(n,-1,n.progress||0)
  if(n.cells)body+=dataBody(n)
  if(t==='module')body+=boxBody(n)
+ if(t==='dialogue')body+=dialogueCard(n)
  if(t==='goal'||t==='list'){
    const m=metrics(b,n,memo)
    body+=t==='goal'?donut(m):m.parts.length?`<div class="spread block"><span class="tiny">${m.count} / ${m.parts.length} ${uiText('项已完成')}</span><b class="tiny">${ratioStr(m.value)}</b></div>`+progress(m):''

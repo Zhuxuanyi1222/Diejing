@@ -532,14 +532,20 @@ function toolPlan(p){
  const dockSpan=Math.min(mobile?430:612,Math.max(94,width-16))
  const available=dockSpan-(mobile?14:20)
  const ts=zoneStyle('toolbar')
- const count=ts.axis==='column'?Math.max(2,Math.floor(($('#area').clientHeight-24)/(51*(ts.size||100)/100))):Math.max(2,Math.floor(available/(mobile?40:49)))
+ // On phones, the original dock can fit one more full-height target.
+ const minWidth=mobile?(width>=320?36:40):49
+ const count=ts.axis==='column'?Math.max(2,Math.floor(($('#area').clientHeight-24)/(51*(ts.size||100)/100))):Math.max(2,Math.floor(available/minWidth))
  let keys=toolsList.filter(k=>k!=='|')
  if(count<keys.length){
-   const short=['plain','list','image',...(count>5?['pen']:[]),...(count>6?['board']:[]),...(count>7?['module']:[]),'insert','goal']
+   const short=['plain','list','image',...(count>5?['pen']:[]),...(count>6?['board']:[]),...(count>8?['module']:[]),'dialogue','insert','goal']
    keys=[...new Set([...short.filter(k=>keys.includes(k)),...keys])]
  }
  keys=[...new Set([...keys,...Object.keys(extraToolDefaults)])]
- const order=[...new Set([...p.order.filter(k=>keys.includes(k)),...keys])]
+ // Keep earlier custom orders intact. Place the new tool within reach on
+ // phones until the user explicitly moves or hides it.
+ const saved=[...new Set(p.order.filter(k=>keys.includes(k)))]
+ if(saved.length&&!saved.includes('dialogue'))saved.splice(5,0,'dialogue')
+ const order=[...new Set([...saved,...keys])]
  const visible=order.filter(k=>k!=='insert'&&!p.tools[k]).slice(0,count-1)
  visible.push('insert')
  if(ts.size||ts.axis||Object.keys(ts.buttons||{}).length){

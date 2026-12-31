@@ -184,6 +184,7 @@ function tapCard(n,g,e){
  if(positions.get(n.id)?.back){showCardFront(n);return}
  if(n.type==='board'){if(g.field==='title')editBoardTitle(n);else openBoardCard(n);return}
  if(elements.get(n.id)?._lite){revealBody(n);return}
+ if(n.type==='dialogue'&&!g.field){openDialogue(n);return}
  if(g.field)editHere(n,g.field,e)
  else if(n.type==='note'||n.type==='plain')editHere(n,'text')
  else if(n.type==='pen'&&n.kind==='text')editHere(n,'text')
@@ -377,6 +378,7 @@ function cardEditActions(n,extra){
  if(t==='goal'||t==='list')return item('details',t,t==='goal'?uiText('编辑条件'):uiText('编辑待办'),extra)
  if(t==='image')return item('contextImage','eye',uiText('查看大图'),extra)+item('download','export',uiText('下载图片'),extra)+
    (prefs().imageNames?item('inline','edit',uiText('编辑名称'),extra):'')
+ if(t==='dialogue')return item('editDialogue','dialogue',uiText('编辑对话'),extra)+item('inline','edit',uiText('编辑名称'),extra)
  if(t==='pen'&&n.kind!=='text')return ''
  const label=n.cells?(t==='table'?uiText('编辑表格'):uiText('编辑数据')):t==='link'?uiText('编辑链接'):
    ['plain','note','pen'].includes(t)?uiText('编辑内容'):uiText('编辑名称')

@@ -129,7 +129,7 @@ for (const android of [false,true]) {
       get('#area').clientWidth = width
       const {visible,size,available} = run('toolPlan(prefs())')
       assert.ok(size*visible.length<=available)
-      if (width>=768) assert.deepEqual([...visible], ['plain','note','list','image','pen','board','module','goal','insert'])
+      if (width>=768) assert.deepEqual([...visible], ['plain','note','list','image','pen','board','module','dialogue','goal','insert'])
       const menu = run('insertItems()')
       for (const key of ['progress','group','link','file','table']) {
         assert.ok(!visible.includes(key))
@@ -461,4 +461,57 @@ for (const android of [false,true]) {
     assert.match(run('menu.innerHTML'),/data-kind="linked"/)
     assert.equal(run('b.edges.length+goalCard.rows.length'),0)
   })
+}
+
+for(const android of [false,true]){
+ const platform=android?'Android':'Windows'
+ test(platform+' dialogue creation, actions, search, preview and whole-card history interoperate',()=>{
+  const {run}=harness(android)
+  run(`
+    let opened=null
+    openDialogue=n=>{opened=n}
+    doAction('dialogue')
+    const talk=b.items[0]
+  `)
+  assert.ok(run("opened===talk&&talk.type==='dialogue'&&talk.speakers.length===2&&!talk.showNames"))
+  run(`
+    talk.title='案情梳理'
+    talk.speakers[0].name='小林'
+    saveDialogueMessage(talk,talk.speakers[0].id,'第一部分')
+    for(let i=1;i<9;i++)saveDialogueMessage(talk,talk.speakers[i%2].id,'进度 '+i)
+    talk.dialogueDraft='明天'
+  `)
+  const body=run('cardBody(talk)')
+  assert.match(body,/data-a="editDialogue"/)
+  assert.match(body,/进度 8/)
+  assert.doesNotMatch(body,/第一部分|小林|明天/)
+  assert.match(run('previewInBox(talk)'),/进度 8/)
+  assert.match(run("results('第一部分')"),/案情梳理/)
+  assert.match(run("results('小林')"),/案情梳理/)
+  assert.match(run('cardEditActions(talk,"")'),/editDialogue/)
+  run("opened=null;doAction('editDialogue',{dataset:{id:talk.id}})")
+  assert.ok(run('opened===talk'))
+  run("remember();saveDialogueMessage(talk,talk.speakers[1].id,'最后一句');historyStep()")
+  assert.equal(run('b.items[0].messages.length'),9)
+  run("historyStep(false);selected.add(b.items[0].id);toolsState=()=>{};highlight=()=>{};duplicate()")
+  assert.equal(run('b.items.length'),2)
+  assert.ok(run('b.items[1].messages.length===10&&b.items[0].messages!==b.items[1].messages'))
+  assert.equal(run("imported(JSON.parse(JSON.stringify({app:'diejing',version:1,boards:[b]})))[0].items[0].dialogueDraft"),'明天')
+ })
+ test(platform+' restored pressure strokes stay grouped with individual color and width on export',()=>{
+  const {run}=harness(android)
+  run(`
+    const drawing=inkCard('pen',[[430,25],[470,31]],4,'',[.1,.9])
+    drawing.textColor='#fcac09'
+    const marker=inkCard('marker',[[-420,60],[-310,64]],20)
+    marker.textColor='#105cb9';appendInk(drawing,marker)
+    b.items.push(drawing)
+    const recovered=imported(JSON.parse(JSON.stringify({app:'diejing',version:1,boards:[b]})))[0].items[0]
+  `)
+  assert.equal(run('inkStrokes(recovered).length'),2)
+  assert.equal(run('recovered.inkParts[0].textColor'),'#105cb9')
+  assert.equal(run('recovered.inkParts[0].line'),20)
+  assert.equal(run('recovered.pressures[1]'),.9)
+  assert.match(run('penBody(recovered)'),/data-ink-index="1"/)
+ })
 }
